@@ -384,6 +384,7 @@ const AGENTS=[
           ['06-12','买','BIDU','中概 AI 无人问津，读数 15',-2.1]]},
 ];
 const AG=id=>AGENTS.find(a=>a.id===id);
+const dispName=id=>(S&&S.nick&&S.nick[id])||AG(id).name; // 用户给它起的称呼优先
 // ytd 与最大回撤全部由 monthly 程序化导出（monthly 是唯一事实源，杜绝三套数字打架）
 const cumRet=m=>m.reduce((v,x)=>v*(1+x/100),1);
 const maxDDm=m=>{let v=1,pk=1,dd=0;for(const x of m){v*=1+x/100;pk=Math.max(pk,v);dd=Math.min(dd,v/pk-1)}return dd*100};
@@ -432,7 +433,8 @@ const FRESH={
   pend:[], hist:[], autoLog:[], // 待签拟单 / 已处理(含拒) / 自动处理留痕
   chat:[], quota:20, seq:0,
   auth:1,                       // 1只建议 2限额内自动 3规矩内全自动
-  authLimit:2000, pro:false, streak:1,
+  authLimit:2000, pro:false, streak:1, nick:{},
+  crash:false, crashAck:false, onbPath:'fresh',
   pushFired:false, dayClosed:false, chartRange:'1M',
 };
 let S=null;
@@ -495,7 +497,7 @@ function signPend(id,nightOk){const o=S.pend.find(x=>x.id===id);if(!o)return;
     <button class="btn subtle" onclick="closeSheet();window._forceNight=false;signPend('${id}',1)">我想清楚了，仍要执行</button>`);return;}
   if(o.side==='买入')buy(o.sym,o.amt,o.agent);else sell(o.sym,o.amt);
   o.st='done';o.doneAt='09:41';S.hist.unshift(o);S.pend=S.pend.filter(x=>x.id!==id);
-  save();toast('✓ 已按 '+AG(o.agent).name+' 的方案执行');render();}
+  save();toast('✓ 已按「'+dispName(o.agent)+'」的方案执行');render();}
 function rejPend(id){const o=S.pend.find(x=>x.id===id);if(!o)return;
   o.st='rej';S.hist.unshift(o);S.pend=S.pend.filter(x=>x.id!==id);
   save();toast('已拒绝 · 它会记住这次选择');render();}
@@ -582,7 +584,44 @@ V.onb1=()=>onbShell(1,`
      ['bold','🚀','进取一点','我要的是超额收益。能承受 25%+ 的回撤和大起大落']]
     .map(([k,e,t,s])=>`<div class="pick ${S.risk===k?'on':''}" onclick="S.risk='${k}';save();render()">
       <div class="pt">${e} ${t} ${S.risk===k?'<span style="margin-left:auto;color:var(--ac)">✓</span>':''}</div><div class="ps">${s}</div></div>`).join('')}
-`, '看看适合我的 AI 交易员','S.onb=2;save();render()',!S.risk);
+  <div class="bl" style="font-size:12.5px;font-weight:600;text-align:center;margin-top:16px;cursor:pointer" onclick="S.onbPath='import';S.onb='I1';save();render()">💼 我已经有持仓 · 先让它免费诊断一下 ›</div>
+`, '看看适合我的 AI 交易员','S.onbPath=\'fresh\';S.onb=2;save();render()',!S.risk);
+
+/* ---- 导入分支：三通道拿持仓 → 震惊页 → 接管（移植自副驾版最强资产）---- */
+const IMP={total:86400,rows:[['NVDA',24],['TSLA',18],['BTC',16],['TSM',12],['PDD',10]]}; // 现金 20%
+V.onbI1=()=>onbShell(1,`
+  <h1>先看病，<br>再谈请医生。</h1>
+  <div class="sub" style="margin-bottom:22px">把你现在的持仓给它看一眼，30 秒出诊断——不注册、不动你的钱。</div>
+  <div id="impBody">
+  ${[['shot','📷','截图识别','随便哪个券商 App 的持仓页截图，它自己认'],
+     ['broker','🔌','券商只读授权','富途 / 老虎 / IBKR · 只能看，不能动'],
+     ['demo','✍️','先用示例账户','拿一个典型散户账户体验一遍']]
+    .map(([k,e,t,s])=>`<div class="pick" onclick="impScan('${k}')">
+      <div class="pt">${e} ${t}</div><div class="ps">${s}</div></div>`).join('')}
+  </div>`,'','');
+function impScan(m){const b=$('impBody');if(!b||b.dataset.run)return;b.dataset.run='1';
+  b.innerHTML=`<div class="card"><span class="typing"><i></i><i></i><i></i></span> <span class="dim" style="font-size:12.5px">${m==='shot'?'正在识别截图里的持仓':m==='broker'?'只读接口拉取持仓中':'载入示例账户'}…</span></div>`;
+  const lines=[['英伟达 NVDA','120 股 · $20,736'],['特斯拉 TSLA','48 股 · $15,552'],['比特币 BTC','0.117 枚 · $13,824'],['台积电 TSM','42 股 · $10,368'],['拼多多 PDD','67 股 · $8,640'],['现金','$17,280']];
+  let i=0;const t=setInterval(()=>{
+    if(i<lines.length){b.insertAdjacentHTML('beforeend',`<div class="card" style="animation:popIn .3s both;padding:12px 16px"><div class="row"><b class="grow" style="font-size:14px">${lines[i][0]}</b><span class="num dim" style="font-size:12.5px">${lines[i][1]}</span></div></div>`);i++;$('app').scrollTop=1e6;}
+    else{clearInterval(t);setTimeout(()=>{S.onb='I2';save();render()},700);}},360);}
+V.onbI2=()=>onbShell(2,`
+  <div class="dim" style="font-size:12.5px;margin-top:14px">诊断完了。有个事你可能不知道：</div>
+  <h1 style="margin-top:8px">你以为买了 5 样东西，</h1>
+  <div style="font-size:52px;font-weight:800;color:var(--gold);margin:4px 0" class="num">70%</div>
+  <h1 style="margin-top:0;font-size:23px">其实是同一个赌注：<span style="color:var(--ac)">AI × 美元流动性</span></h1>
+  <div class="card" style="margin-top:16px">
+    ${[['英伟达 + 台积电','芯片，一条产业链',36,'gold'],['特斯拉','定价靠 AI 叙事撑着',18,'gold'],['比特币','和纳指同涨同跌的流动性资产',16,'gold'],['拼多多 + 现金','真正独立的部分',30,'gray']]
+      .map(([t,s,w,c])=>`<div style="margin-bottom:11px"><div class="row between" style="font-size:12.5px"><b>${t}</b><span class="num dim">${w}%</span></div>
+      <div class="dim" style="font-size:11px;margin:3px 0">${s}</div>
+      <div class="bar-track"><div class="bar-fill" style="width:${w*2.4}%;${c==='gray'?'background:var(--card3)':''}"></div></div></div>`).join('')}
+    <div class="divider"></div>
+    <div style="font-size:12.5px;color:var(--tx2);line-height:1.9">📉 AI 板块回调 20% → 这个账户约 <b class="dn">-14%</b><br>🪞 与纳指相关性 <b style="color:var(--tx)">0.91</b>——你其实拿着一只人肉杠杆 QQQ<br>🌊 同类组合近 12 个月最大回撤中位数 <b class="dn">-28%</b></div>
+    <div class="chip" style="margin-top:12px" onclick="shareCard('shock')">📸 存图 · 发给同样重仓 AI 的朋友</div></div>
+  <div style="font-size:12px;font-weight:800;color:var(--tx3);letter-spacing:.06em;margin:16px 0 8px">要不要找个人管管？先说你要什么：</div>
+  <div class="row" style="gap:8px">${[['steady','🛡️ 稳一点'],['balanced','⚖️ 平衡'],['bold','🚀 进取']].map(([k,n])=>
+    `<div class="chip ${S.risk===k?'on':''}" style="flex:1;justify-content:center;padding:12px" onclick="S.risk='${k}';save();render()">${n}</div>`).join('')}</div>
+`,'看看谁能接管这套持仓 →','S.onb=2;save();render()',!S.risk);
 
 V.onb2=()=>{
   const list=MATCH[S.risk];
@@ -605,14 +644,21 @@ V.onb2=()=>{
     </div>`;}).join('')}
 `, '就它了 · 下一步','S.onb=3;save();render()',!S.pick)};
 
-V.onb3=()=>{const a=AG(S.pick);S.amt=S.amt||100000;
+V.onb3=()=>{const a=AG(S.pick);S.amt=S.amt||100000;const imp=S.onbPath==='import';
   return onbShell(3,`
   <div class="row" style="margin:14px 0 6px"><div class="avatar lg">${a.emoji}</div>
-    <div><h1 style="margin:0;font-size:23px">雇用「${a.name}」</h1>
-    <div class="dim" style="font-size:12.5px;margin-top:4px">先发一笔<b style="color:var(--ac)">模拟资金</b>试用 · 表现好再谈真钱</div></div></div>
-  <div class="sec-title">给它多少模拟资金？</div>
+    <div><h1 style="margin:0;font-size:23px">${imp?`让「${a.name}」接管`:`雇用「${a.name}」`}</h1>
+    <div class="dim" style="font-size:12.5px;margin-top:4px">${imp?'先在模拟盘按它的纪律管这套持仓 · 你的实盘一分钱不动':'先发一笔<b style="color:var(--ac)">模拟资金</b>试用 · 表现好再谈真钱'}</div></div></div>
+  ${imp?`<div class="sec-title">交给它的账户（模拟接管）</div>
+  <div class="card" style="margin-bottom:0"><div class="kpis">
+    <div><div class="v num">${money(IMP.total)}</div><div class="k">账户总值</div></div>
+    <div><div class="v num">5 只</div><div class="k">持仓</div></div>
+    <div><div class="v num">${money(IMP.total*0.2)}</div><div class="k">现金</div></div></div></div>`
+  :`<div class="sec-title">给它多少模拟资金？</div>
   <div class="row" style="gap:8px">${[50000,100000,300000].map(v=>
-    `<div class="chip ${S.amt===v?'on':''}" style="flex:1;justify-content:center;padding:13px" onclick="S.amt=${v};save();render()">${money(v)}</div>`).join('')}</div>
+    `<div class="chip ${S.amt===v?'on':''}" style="flex:1;justify-content:center;padding:13px" onclick="S.amt=${v};save();render()">${money(v)}</div>`).join('')}</div>`}
+  <div class="sec-title">给它起个称呼 <span class="dim" style="font-weight:500">· 可选</span></div>
+  <div class="chat-input" style="border-radius:14px"><input id="nickIn" maxlength="6" placeholder="比如：老K、旺财、稳稳（不填就叫${a.name}）" value="${esc(S.nick[S.pick]||'')}"></div>
   <div class="sec-title">它的权限（试用期）</div>
   <div class="card" style="margin-bottom:0">
     <div class="row"><span style="font-size:18px">✍️</span><div class="grow">
@@ -623,47 +669,82 @@ V.onb3=()=>{const a=AG(S.pick);S.amt=S.amt||100000;
       <div style="font-size:14px;font-weight:700">纪律写死，拉不走</div>
       <div class="dim" style="font-size:12px;margin-top:2px">${a.rules.join(' · ')}</div></div></div>
   </div>
-`, `发 ${money(S.amt||100000)} 模拟资金 · 开始建仓`,'startBuild()')};
+`, imp?`让它接管 · 开始逐只审查`:`发 ${money(S.amt||100000)} 模拟资金 · 开始建仓`,'startBuild()')};
 
-/* ---- 建仓直播 ---- */
-function startBuild(){S.cash=S.amt;S.cap0=S.amt;S.onb=4;save();render();}
+/* ---- 建仓/接管直播 ---- */
+function startBuild(){const ni=$('nickIn');const nk=ni&&ni.value.trim();if(nk)S.nick[S.pick]=nk;
+  if(S.onbPath==='import'){S.amt=IMP.total;S.cash=IMP.total*0.2;S.cap0=IMP.total;}else{S.cash=S.amt;S.cap0=S.amt;}
+  S.onb=4;save();render();}
 const BUILDNOTE={NVDA:'算力核心，单票顶格',TSM:'代工独家，财报前卡位',AVGO:'ASIC 第二曲线',VRT:'电力缺口最确定',ANET:'网络带宽瓶颈',MU:'HBM 错杀加仓',JNJ:'连增 62 年压舱石',KO:'股息连增 63 年',PG:'现金流之王',O:'月度派息 REITs',VZ:'6.4% 股息率',MO:'7.2% 股息率',QQQ:'增长因子主仓',SPY:'底仓',TLT:'降息受益久期',GLD:'通胀对冲',TSLA:'高波动网格标的',COIN:'波动率前 5%',PLTR:'事件+波动双属性',META:'反垄断落地事件',PDD:'回购+订单修复',BABA:'回购 $250 亿',JD:'低估但有变量',BIDU:'中概 AI 遗珠',BTC:'趋势主仓',ETH:'生态 Beta',SOL:'ETF 获批事件'};
-V.onb4=()=>{const a=AG(S.pick);
+V.onb4=()=>{const a=AG(S.pick);const imp=S.onbPath==='import';
   setTimeout(()=>runBuild(),300);
   return `<div class="onb"><div class="steps"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div>
   <div class="logo-mark">✦ FREERIDE</div>
   <div class="row" style="margin:18px 0 4px"><div class="avatar">${a.emoji}</div>
-    <div><h2>「${a.name}」正在建仓</h2><div class="dim" style="font-size:12px">按它的模型组合执行 · 拆单降低冲击成本</div></div></div>
+    <div><h2>「${dispName(S.pick)}」正在${imp?'接管审查':'建仓'}</h2><div class="dim" style="font-size:12px">${imp?'逐只对照它的 '+a.rules.length+' 条纪律 · 该留的留，该修的修':'按它的模型组合执行 · 拆单降低冲击成本'}</div></div></div>
   <div class="live-feed" id="feed" style="margin-top:14px"></div>
   <div id="buildDone"></div></div>`;
 };
+// 接管审查逐只结论（导入路径）
+const TKSTEPS=[
+ {d:'英伟达 NVDA',v:'调整',c:'gold',n:'24% 超过它的单票集中度红线 → 减仓单已拟好等你签'},
+ {d:'特斯拉 TSLA',v:'保留',c:'ac',n:'波动贡献最大的一只，设了 -12% 提醒线'},
+ {d:'比特币 BTC',v:'保留',c:'ac',n:'纳入趋势纪律：破位会第一时间拟卖出单叫你'},
+ {d:'台积电 TSM',v:'保留',c:'ac',n:'7/16 财报临近，事件窗口内不动'},
+ {d:'拼多多 PDD',v:'警示',c:'dn',n:'不在它的能力圈——它会盯着，但建议你自己拿主意'},
+ {d:'现金 20%',v:'达标',c:'gray',n:'符合"永远留一手"的纪律，弹药充足'}];
 function runBuild(){
   const a=AG(S.pick),feed=$('feed');if(!feed||feed.dataset.run)return;feed.dataset.run='1';
-  const steps=a.port.map(([sym,w])=>({sym,w}));
+  const imp=S.onbPath==='import';
+  const steps=imp?TKSTEPS:a.port.map(([sym,w])=>({sym,w}));
   let i=0;
   const think=document.createElement('div');
-  think.className='card';think.innerHTML=`<span class="typing"><i></i><i></i><i></i></span> <span class="dim" style="font-size:12.5px">读取 ${RISKNAME[S.risk]}偏好 · 校验 ${a.rules.length} 条纪律 · 生成执行序列…</span>`;
+  think.className='card';think.innerHTML=`<span class="typing"><i></i><i></i><i></i></span> <span class="dim" style="font-size:12.5px">${imp?'读取你的 5 只持仓 · 对照 '+a.rules.length+' 条纪律逐只审查…':'读取 '+RISKNAME[S.risk]+'偏好 · 校验 '+a.rules.length+' 条纪律 · 生成执行序列…'}</span>`;
   feed.appendChild(think);
   setTimeout(function next(){
     if(i===0)think.remove();
     if(i<steps.length){
-      const {sym,w}=steps[i];const amt=S.amt*w/100;
       const el=document.createElement('div');el.className='card';
-      el.innerHTML=`<div class="row"><div class="avatar sm" style="background:var(--acGlow);color:var(--ac);font-weight:800;font-size:12px">买</div>
-        <div class="grow"><b style="font-size:14.5px">${NM(sym)} <span class="dim" style="font-weight:500">${sym}</span></b>
-        <div class="dim" style="font-size:11.5px;margin-top:2px">${BUILDNOTE[sym]||U[sym][3]}</div></div>
-        <div style="text-align:right"><div class="num" style="font-weight:800">${money(amt)}</div><div class="dim" style="font-size:10.5px">${w}% 仓位</div></div></div>`;
-      feed.appendChild(el);$('app').scrollTop=1e6;i++;setTimeout(next,560);
+      if(imp){const st=steps[i];
+        el.innerHTML=`<div class="row"><span class="tag ${st.c}" style="flex-shrink:0">${st.v}</span>
+          <div class="grow"><b style="font-size:14px">${st.d}</b>
+          <div class="dim" style="font-size:11.5px;margin-top:2px">${st.n}</div></div></div>`;
+      }else{const {sym,w}=steps[i];const amt=S.amt*w/100;
+        el.innerHTML=`<div class="row"><div class="avatar sm" style="background:var(--acGlow);color:var(--ac);font-weight:800;font-size:12px">买</div>
+          <div class="grow"><b style="font-size:14.5px">${NM(sym)} <span class="dim" style="font-weight:500">${sym}</span></b>
+          <div class="dim" style="font-size:11.5px;margin-top:2px">${BUILDNOTE[sym]||U[sym][3]}</div></div>
+          <div style="text-align:right"><div class="num" style="font-weight:800">${money(amt)}</div><div class="dim" style="font-size:10.5px">${w}% 仓位</div></div></div>`;}
+      feed.appendChild(el);$('app').scrollTop=1e6;i++;setTimeout(next,imp?680:560);
     }else{
-      copyAgent(S.pick,S.amt);firstPend(S.pick);save();
-      const cashLeft=S.copies[S.pick].alloc-agentEquity(S.pick)-agentPnl(S.pick);
+      if(imp)takeoverApply();else{copyAgent(S.pick,S.amt);firstPend(S.pick);}
+      seedNight();save();
       $('buildDone').innerHTML=`<div class="card glow" style="animation:popIn .4s both">
-        <div style="font-size:16px;font-weight:800">✦ 「${a.name}」已上岗</div>
-        <div class="dim" style="font-size:12.5px;margin:6px 0 2px">${steps.length} 笔限价单全部成交，留了 ${money(S.cash)} 现金等机会。从现在起它替你盯 <b style="color:var(--tx)">6 个市场时区</b>，第一张拟单已经在等你签字。</div>
+        <div style="font-size:16px;font-weight:800">✦ 「${dispName(S.pick)}」已上岗</div>
+        <div class="dim" style="font-size:12.5px;margin:6px 0 2px">${imp
+          ?`5 只持仓已纳入它的纪律体系，<b style="color:var(--tx)">${S.pend.length} 张接管拟单</b>等你签字——不签，它一股都不会动。`
+          :steps.length+' 笔限价单全部成交，留了 '+money(S.cash)+' 现金等机会。从现在起它替你盯 <b style="color:var(--tx)">6 个市场时区</b>，第一张拟单已经在等你签字。'}</div>
         <button class="btn" style="margin-top:12px" onclick="S.phase='app';S.tab='today';save();render();setTimeout(fireAlertNow,14000)">进入我的账户 ›</button></div>`;
       $('app').scrollTop=1e6;save();
     }
   },1400);
+}
+function takeoverApply(){
+  S.cap0=IMP.total;S.cash=IMP.total*0.2;S.pos={};S.amt=IMP.total;
+  IMP.rows.forEach(([sym,w])=>{S.pos[sym]={qty:IMP.total*w/100/PX(sym),cost:PX(sym),agent:S.pick,d0:1}});
+  S.copies[S.pick]={alloc:IMP.total,day:'07-07'};
+  mkPend({agent:S.pick,side:'卖出',sym:'NVDA',amt:Math.round(IMP.total*0.02),pct:2,conf:74,
+    head:'接管第一刀：英伟达超过集中度红线，先减 2%',
+    why:{data:'英伟达占你账户 24%，超过它的单票纪律上限；加上台积电，芯片总敞口已到 36%。',
+      logic:'接管第一原则：先把违反纪律的仓位修回线内，再谈进攻。只需卖出约 2% 就回线内。',
+      risk:'如果英伟达继续涨，这 2% 会少赚——但纪律的意义就是不赌任何单一结果。'},ts:'刚刚'});
+  firstPend(S.pick);
+}
+// 夜航留痕：它整夜在替你扛事（叙事化 autoLog）
+function seedNight(){
+  if(S.autoLog.some(l=>l.ts==='02:14'))return;
+  S.autoLog.unshift(
+    {ico:'🌏',t:'亚盘开盘扫了一遍你持仓的相关新闻',s:'没有需要叫醒你的事',ts:'08:00'},
+    {ico:'🌙',t:'凌晨比特币插针 -6% 后 20 分钟收回',s:'没触发你的任何纪律——它看着，没动，记录在案',ts:'02:14'});
 }
 // 每个交易员的第一张拟单
 const FIRSTPEND={
@@ -708,7 +789,7 @@ function orderCard(o,done){
   const a=AG(o.agent);
   return `<div class="order-card ${done?'done':''}" id="oc-${o.id}">
     <div class="oc-head"><div class="avatar sm">${a.emoji}</div>
-      <div class="grow" style="font-size:11.5px;color:var(--tx3)"><b style="color:var(--tx2)">${a.name}</b> · ${o.ts||'刚刚'}拟好</div>
+      <div class="grow" style="font-size:11.5px;color:var(--tx3)"><b style="color:var(--tx2)">${dispName(o.agent)}</b> · ${o.ts||'刚刚'}拟好</div>
       ${done?`<span class="tag ${o.st==='rej'?'gray':'ac'}">${o.st==='done'?'✓ 已执行':o.st==='auto'?'⚙️ 按授权自动执行':'已拒绝'}</span>`
             :`<span class="tag ac">等你签字</span>`}</div>
     <div class="oc-action">${o.head}</div>
@@ -737,6 +818,7 @@ function movers(){
   return rows.map(({s,ch})=>`<div style="margin-top:6px"><b class="${cls(ch)}">${NM(s)} ${pctS(ch)}</b> — ${WHY[s]||'跟随板块波动，无个股新闻'}</div>`).join('');
 }
 V.today=()=>{
+  if(S.crash)return todayCrash();
   const tv=totalVal(),dp=dayPnl(),tp=totPnl();
   const doneToday=S.hist.filter(h=>h.st!=='auto'&&h.ts!=='上周').slice(0,4); // 自动执行的只在 autoLog 与战绩页，避免同一动作列两遍
   return `<div class="page">
@@ -767,6 +849,81 @@ V.today=()=>{
   ${doneToday.length?`<div class="sec-title">🗂 今天已处理</div>${doneToday.map(o=>orderCard(o,true)).join('')}`:''}
   </div>`;
 };
+/* ---- 回撤陪伴模式：用户最痛的那天，是产品建立终身信任的那天（移植自副驾版）---- */
+function todayCrash(){
+  const tv=totalVal(),dp=-tv*0.032;const nk=copiedIds()[0]?dispName(copiedIds()[0]):'它';
+  return `<div class="page">
+  <div class="card" style="margin-top:14px;background:linear-gradient(165deg,rgba(255,125,146,.13),var(--card));border-color:rgba(255,125,146,.35)">
+    <div class="dim" style="font-size:11.5px">大跌日 · 「${nk}」切换到了陪伴模式</div>
+    <div class="num dn" style="font-size:30px;font-weight:800;margin-top:4px">${pm(dp,0)}（-3.2%）</div>
+    <div style="font-size:15px;font-weight:700;margin-top:8px;line-height:1.5">先深呼吸。它没乱动，<br>也建议你先别动。</div></div>
+  <div class="sec-title">1 · 它已经做了什么</div>
+  <div class="card">${[
+    ['🧾','回撤纪律线在 -15% · 当前 -3.2%，远未触发','纪律没让它动手，它就一股没动'],
+    ['📰','凌晨核过 3 条恐慌新闻源','没有一条改变你持仓的基本面'],
+    ['🛡️','你的提醒线和止损规则全部在岗','真到触发线，拟单会第一时间到你手上']]
+    .map(([i,t,s])=>`<div class="li" style="cursor:default"><span style="font-size:17px">${i}</span><div class="grow"><div class="t" style="font-size:13.5px">${t}</div><div class="s">${s}</div></div></div>`).join('')}</div>
+  <div class="sec-title">2 · 你自己的数据</div>
+  <div class="card"><div style="font-size:13.5px;line-height:1.8">过去 12 个月，你在 <b class="dn">-3%</b> 附近手动清仓过 <b class="num">4</b> 次，其中 <b class="num up">3</b> 次两周内涨了回来。<br><span class="dim" style="font-size:12px">这不是劝你，这是你的历史。${nk}只是把它放在你眼前。</span></div></div>
+  <div class="sec-title">3 · 现在能做的</div>
+  ${S.pend.length?S.pend.map(o=>orderCard(o)).join(''):''}
+  <button class="btn" onclick="S.crashAck=1;save();toast('✓ 它在盯着 · 今天就别刷了');">知道了 · 让它按纪律盯着</button>
+  <button class="btn subtle" onclick="panicSheet()">我还是想卖</button>
+  <div class="dim" style="font-size:10.5px;text-align:center;margin-top:8px">演示：在「我的 → 演示控制台」可结束大跌日</div>
+  </div>`;
+}
+function panicSheet(){
+  const rows=Object.entries(S.pos).sort((a,b)=>b[1].qty*PX(b[0])-a[1].qty*PX(a[0]));
+  openSheet(`<h2>可以卖。但按规矩，先把话说清</h2>
+  <div class="card" style="margin-top:14px"><div style="font-size:13px;line-height:1.9;color:var(--tx2)">
+    · 今天是<b style="color:var(--tx)">市场级下跌</b>，你的持仓没有出现个股恶化信号<br>
+    · 你的历史：-3% 附近的手动清仓，4 次里 3 次卖在了低点附近<br>
+    · 如果只是睡不着，<b style="color:var(--tx)">降一半仓位</b>通常比清仓后悔得轻</div></div>
+  <button class="btn warn" onclick="panicPend()">那就拟一张卖出单（它会写上反对意见）</button>
+  <button class="btn ghost" style="margin-top:9px" onclick="closeSheet();toast('✓ 好决定 · 明早再看')">算了，听它的</button>`);
+}
+function panicPend(){
+  const rows=Object.entries(S.pos).sort((a,b)=>b[1].qty*PX(b[0])-a[1].qty*PX(a[0]));
+  if(!rows.length){closeSheet();toast('没有持仓可卖');return;}
+  const [sym,p]=rows[0];const amt=Math.round(p.qty*PX(sym)/2);const aid=p.agent||copiedIds()[0]||'ax';
+  mkPend({agent:aid,side:'卖出',sym,amt,pct:+(amt/totalVal()*100).toFixed(1),conf:41,
+    head:'你要求的恐慌减仓——它照做，但把反对意见写进了依据',
+    why:{data:`今日 -3.2% 是市场级回调，${NM(sym)} 没有个股层面的坏消息。`,
+      logic:'它反对这张单。但决定权是你的：卖出最大持仓的一半换现金，买个睡得着。',
+      risk:'按你的历史，这类恐慌单 4 次里 3 次卖在低点附近。7 天后结算对账，到时候别删 App。'},ts:'刚刚'});
+  save();closeSheet();toast('单已拟好 · 依据里有它的反对意见');render();
+}
+/* ---- 分享卡（canvas 导出，副驾版增长回路移植）---- */
+function shareCard(kind){
+  const c=document.createElement('canvas');c.width=680;c.height=760;const x=c.getContext('2d');
+  x.fillStyle='#080b12';x.fillRect(0,0,680,760);
+  x.strokeStyle='rgba(56,217,190,.35)';x.lineWidth=2;x.strokeRect(24,24,632,712);
+  x.fillStyle='#38d9be';x.font='800 26px -apple-system,PingFang SC,sans-serif';x.fillText('✦ FREERIDE',56,88);
+  x.fillStyle='#93a3b8';x.font='500 20px -apple-system,PingFang SC,sans-serif';
+  if(kind==='shock'){
+    x.fillText('我以为买了 5 样东西，其实——',56,170);
+    x.fillStyle='#f0b35c';x.font='800 150px -apple-system,PingFang SC,sans-serif';x.fillText('70%',56,330);
+    x.fillStyle='#e9eff7';x.font='700 30px -apple-system,PingFang SC,sans-serif';
+    x.fillText('是同一个赌注：AI × 美元流动性',56,396);
+    x.fillStyle='#93a3b8';x.font='400 21px -apple-system,PingFang SC,sans-serif';
+    ['与纳指相关性 0.91 —— 一只人肉杠杆 QQQ','AI 板块回调 20% → 这个账户约 -14%','同类组合近 12 个月最大回撤中位数 -28%'].forEach((t,i)=>x.fillText('· '+t,56,460+i*44));
+    x.fillStyle='#5d6b80';x.font='400 17px -apple-system,PingFang SC,sans-serif';
+    x.fillText('你的持仓也可能是。30 秒免费诊断 → freeride demo',56,680);
+  }else{
+    const k=window._calib||{n:5,conf:68,hit:60};
+    x.fillText('我雇的 AI 交易员，敢和我对账：',56,170);
+    x.fillStyle='#e9eff7';x.font='800 84px -apple-system,PingFang SC,sans-serif';
+    x.fillText(`说 ${k.conf}%`,56,300);x.fillStyle='#38d9be';x.fillText(`兑现 ${k.hit}%`,300,300);
+    x.fillStyle='#e9eff7';x.font='700 28px -apple-system,PingFang SC,sans-serif';
+    x.fillText(`${k.n} 张拟单 · 签的拒的都结算`,56,376);
+    x.fillStyle='#93a3b8';x.font='400 21px -apple-system,PingFang SC,sans-serif';
+    ['连「我拒了但它对了」都白纸黑字','它错的单也记进胜率，一张没藏','校准率比收益更硬——这是诚实指标'].forEach((t,i)=>x.fillText('· '+t,56,440+i*44));
+    x.fillStyle='#5d6b80';x.font='400 17px -apple-system,PingFang SC,sans-serif';
+    x.fillText('演示数据 · freeride demo',56,680);
+  }
+  const a=document.createElement('a');a.download='freeride-'+kind+'.png';a.href=c.toDataURL('image/png');a.click();
+  toast('📸 分享图已保存到下载');
+}
 function autoSheet(){openSheet(`<h2 style="margin-bottom:12px">它自动处理的事</h2>
   ${S.autoLog.map(l=>`<div class="li" style="cursor:default"><span style="font-size:18px">${l.ico}</span><div class="grow"><div class="t">${l.t}</div><div class="s">${l.s}</div></div><span class="dim" style="font-size:11px">${l.ts}</span></div>`).join('')||'<div class="dim">还没有 · 试用期它只出方案不动手</div>'}
   <div class="dim" style="font-size:11.5px;margin-top:14px">在「我的 → 授权管理」里可以调整它能自动做什么。</div>`)}
@@ -820,7 +977,7 @@ function agentSheet(id){
   const a=AG(id),copied=!!S.copies[id];
   openSheet(`
   <div class="row"><div class="avatar lg">${a.emoji}</div>
-    <div class="grow"><h2>${a.name}</h2><div style="margin-top:4px">${a.tags.map(t=>`<span class="tag gray">${t}</span>`).join(' ')}
+    <div class="grow"><h2>${dispName(id)}${S.nick[id]?` <span class="dim" style="font-size:13px;font-weight:400">· ${a.name}</span>`:''}</h2><div style="margin-top:4px">${a.tags.map(t=>`<span class="tag gray">${t}</span>`).join(' ')}
       <span class="dim" style="font-size:11px">· 运行 ${a.months} 个月 · ${a.fans.toLocaleString()} 人跟单（内测）</span></div></div>
     <div style="text-align:right"><div class="num ${cls(a.ytd)}" style="font-size:22px;font-weight:800">${pctS(a.ytd)}</div><div class="dim" style="font-size:10.5px">近 12 个月</div></div></div>
   <div class="card" style="margin-top:14px">
@@ -1068,7 +1225,7 @@ V.port=()=>{
   ${copiedIds().length?copiedIds().map(id=>{const a=AG(id);const eq=agentEquity(id),pnl=agentPnl(id);
     return `<div class="card" onclick="agentSheet('${id}')" style="cursor:pointer">
     <div class="row"><div class="avatar">${a.emoji}</div>
-      <div class="grow"><b style="font-size:15px">${a.name}</b>
+      <div class="grow"><b style="font-size:15px">${dispName(id)}</b>${S.nick[id]?`<span class="dim" style="font-size:11px"> · ${a.name}</span>`:''}
         <div class="dim" style="font-size:11.5px;margin-top:2px">管理中 <b class="num" style="color:var(--tx)">${money(eq)}</b> · ${Object.values(S.pos).filter(p=>p.agent===id).length} 只持仓</div></div>
       <div style="text-align:right"><div class="num ${cls(pnl)}" style="font-size:16px;font-weight:800">${pm(pnl)}</div>
         <div class="dim" style="font-size:10.5px">任期以来</div></div></div></div>`;}).join('')
@@ -1159,6 +1316,7 @@ V.me=()=>{
     <div class="me-item" onclick="fireAlertNow(true)"><div class="mi-ico">🧪</div><div class="grow">触发一次异动预警</div><span class="arr">›</span></div>
     <div class="me-item" onclick="demoSettle()"><div class="mi-ico">⏩</div><div class="grow">快进 7 天 · 看拟单结算<div class="dim" style="font-size:11px;font-weight:400;margin-top:1px">签的拒的都对账，含「你拒了但它对了」</div></div><span class="arr">›</span></div>
     <div class="me-item" onclick="window._forceNight=true;toast('🌙 深夜模式已模拟 · 去签任意一张拟单试试');"><div class="mi-ico">🌙</div><div class="grow">模拟深夜冲动拦截</div><span class="arr">›</span></div>
+    <div class="me-item" onclick="S.crash=!S.crash;S.crashAck=0;save();go('today')"><div class="mi-ico">📉</div><div class="grow">${S.crash?'结束大跌日演示':'模拟大跌日 · 回撤陪伴模式'}<div class="dim" style="font-size:11px;font-weight:400;margin-top:1px">${S.crash?'恢复正常行情':'-3.2% 的一天，它怎么陪你'}</div></div><span class="arr">›</span></div>
     <div class="me-item" onclick="reset()"><div class="mi-ico">♻️</div><div class="grow">重置演示（回到开头）</div><span class="arr">›</span></div>
   </div>
   <div class="bl" style="font-size:12px;font-weight:600;text-align:center;padding:2px;cursor:pointer" onclick="whySheet()">它和 Cortex / eToro 有什么不同？›</div>
@@ -1257,7 +1415,8 @@ function trackSheet(){
     <div><div class="v num">${settled.length}</div><div class="k">已结算</div></div>
     <div><div class="v num">${avgConf}%</div><div class="k">它报的平均把握</div></div>
     <div><div class="v num ${Math.abs(hitRate-avgConf)<=18?'up':'gold'}">${hitRate}%</div><div class="k">实际兑现率</div></div></div>
-    <div class="dim" style="font-size:11px;margin-top:9px;text-align:center">两个数字越接近，说明它越诚实——这叫校准率，比收益更硬。</div></div>`
+    <div class="dim" style="font-size:11px;margin-top:9px;text-align:center">两个数字越接近，说明它越诚实——这叫校准率，比收益更硬。</div>
+    <div style="text-align:center;margin-top:10px"><span class="chip" onclick="window._calib={n:${settled.length},conf:${avgConf},hit:${hitRate}};shareCard('calib')">📸 存图 · 晒给不信 AI 的朋友</span></div></div>`
    :settled.length?`<div class="card"><div class="dim" style="font-size:12px;text-align:center">已结算 ${settled.length} 张 · 满 3 张后开始计算校准率（样本太少不下结论）</div></div>`:''}
   ${S.hist.length?S.hist.map(o=>{const a=AG(o.agent);const tg=TAGS[o.st]||TAGS.rej;
     return `<div class="card"><div class="row">
