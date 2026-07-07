@@ -1,0 +1,1352 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Freeride — 雇一个 AI 交易员</title>
+<style>
+/* ============ 设计系统 ============ */
+:root{
+  --bg:#04060a;          /* 舞台底 */
+  --ph:#090d14;          /* 手机屏底 */
+  --card:#10141c;        /* 卡片 */
+  --card2:#151b27;       /* 卡片-浅一级 */
+  --card3:#1a2231;       /* 卡片-hover/嵌套 */
+  --line:#1d2534;        /* 描边 */
+  --tx:#e9eff7;          /* 主文字 */
+  --tx2:#93a3b8;         /* 次文字 */
+  --tx3:#5d6b80;         /* 弱文字 */
+  --ac:#38d9be;          /* 主色 · 电光薄荷 */
+  --acDeep:#0fa88c;
+  --acGlow:rgba(56,217,190,.14);
+  --up:#38d9be;          /* 涨（与主色同族） */
+  --dn:#ff7d92;          /* 跌 · 珊瑚 */
+  --bl:#74b6ff;          /* 中性信息蓝 */
+  --gold:#f0b35c;        /* Pro/付费 */
+  --r:16px;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{
+  background:radial-gradient(1200px 800px at 50% -10%, #0b1220 0%, var(--bg) 60%);
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro SC","PingFang SC","Helvetica Neue","Microsoft YaHei",sans-serif;
+  color:var(--tx);display:flex;align-items:center;justify-content:center;gap:34px;
+  min-height:100vh;padding:18px;
+}
+/* ---------- 手机壳 ---------- */
+.phone{
+  width:390px;height:844px;background:var(--ph);border-radius:54px;
+  border:1px solid #232c3e;box-shadow:0 40px 120px rgba(0,0,0,.7),0 0 0 10px #05070c,inset 0 0 0 1px rgba(255,255,255,.04);
+  position:relative;overflow:hidden;display:flex;flex-direction:column;flex-shrink:0;
+}
+.notch{position:absolute;top:12px;left:50%;transform:translateX(-50%);width:118px;height:32px;background:#000;border-radius:20px;z-index:60}
+.statusbar{
+  height:54px;flex-shrink:0;display:flex;align-items:flex-end;justify-content:space-between;
+  padding:0 30px 4px;font-size:14px;font-weight:600;position:relative;z-index:50;
+}
+.sb-mode{font-size:10px;font-weight:700;letter-spacing:.05em;padding:2px 8px;border-radius:20px;
+  background:var(--acGlow);color:var(--ac);border:1px solid rgba(56,217,190,.3);display:none;margin-left:7px;line-height:1.4}
+.sb-mode.live{background:rgba(240,179,92,.12);color:var(--gold);border-color:rgba(240,179,92,.35)}
+#app{flex:1;overflow-y:auto;overflow-x:hidden;position:relative;scrollbar-width:none}
+#app::-webkit-scrollbar{display:none}
+.page{padding:10px 18px 110px;animation:fadeUp .28s ease both;min-height:100%}
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes popIn{0%{opacity:0;transform:scale(.92) translateY(8px)}100%{opacity:1;transform:none}}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+@keyframes slideDown{from{transform:translateY(-120%)}to{transform:none}}
+@keyframes blink{0%,100%{opacity:.2}50%{opacity:1}}
+/* ---------- 通用组件 ---------- */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:12px}
+.card.hero{background:linear-gradient(160deg,#131a28 0%,#0e131d 100%)}
+.card.glow{border-color:rgba(56,217,190,.35);box-shadow:0 0 24px var(--acGlow)}
+h1{font-size:22px;font-weight:800;letter-spacing:-.01em}
+h2{font-size:17px;font-weight:700}
+.sec-title{font-size:13px;font-weight:700;color:var(--tx2);letter-spacing:.06em;margin:20px 2px 10px;display:flex;align-items:center;justify-content:space-between}
+.sec-title .more{font-size:12px;color:var(--tx3);font-weight:500;cursor:pointer}
+.muted{color:var(--tx2)}.dim{color:var(--tx3)}
+.up{color:var(--up)}.dn{color:var(--dn)}.bl{color:var(--bl)}.gold{color:var(--gold)}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+.btn{
+  display:block;width:100%;padding:14px;border:none;border-radius:14px;cursor:pointer;
+  background:linear-gradient(135deg,var(--ac),#22b899);color:#04231c;font-size:15px;font-weight:800;
+  font-family:inherit;transition:transform .12s,filter .12s;text-align:center;
+}
+.btn:active{transform:scale(.97);filter:brightness(1.1)}
+.btn.ghost{background:var(--card2);color:var(--tx);border:1px solid var(--line);font-weight:600}
+.btn.subtle{background:transparent;color:var(--tx2);border:none;font-weight:500;font-size:13px;padding:10px}
+.btn.warn{background:var(--card2);color:var(--dn);border:1px solid rgba(255,125,146,.25)}
+.btn.sm{padding:9px 14px;font-size:13px;border-radius:11px;width:auto;display:inline-block}
+.btn:disabled{opacity:.4;pointer-events:none}
+.row{display:flex;align-items:center;gap:10px}
+.row.between{justify-content:space-between}
+.grow{flex:1;min-width:0}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:7px 13px;border-radius:24px;background:var(--card2);
+  border:1px solid var(--line);font-size:12.5px;color:var(--tx2);cursor:pointer;white-space:nowrap;transition:all .15s}
+.chip:active{transform:scale(.95)}
+.chip.on{background:var(--acGlow);border-color:rgba(56,217,190,.4);color:var(--ac);font-weight:600}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chips.scroll{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -18px;padding:0 18px}
+.chips.scroll::-webkit-scrollbar{display:none}
+.tag{display:inline-block;padding:2px 8px;border-radius:6px;font-size:10.5px;font-weight:700;letter-spacing:.02em}
+.tag.ac{background:var(--acGlow);color:var(--ac)}
+.tag.bl{background:rgba(116,182,255,.12);color:var(--bl)}
+.tag.dn{background:rgba(255,125,146,.12);color:var(--dn)}
+.tag.gold{background:rgba(240,179,92,.12);color:var(--gold)}
+.tag.gray{background:var(--card3);color:var(--tx2)}
+.avatar{width:44px;height:44px;border-radius:14px;background:var(--card3);display:flex;align-items:center;justify-content:center;
+  font-size:22px;flex-shrink:0;border:1px solid var(--line)}
+.avatar.lg{width:60px;height:60px;font-size:30px;border-radius:18px}
+.avatar.sm{width:30px;height:30px;font-size:15px;border-radius:9px}
+.divider{height:1px;background:var(--line);margin:12px 0}
+.kpis{display:flex;text-align:center}
+.kpis>div{flex:1}
+.kpis .v{font-size:16px;font-weight:800}
+.kpis .k{font-size:10.5px;color:var(--tx3);margin-top:3px}
+.bar-track{height:6px;border-radius:4px;background:var(--card3);overflow:hidden}
+.bar-fill{height:100%;border-radius:4px;background:linear-gradient(90deg,var(--acDeep),var(--ac))}
+/* ---------- 列表项 ---------- */
+.li{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.li:last-child{border-bottom:none}
+.li .t{font-size:14.5px;font-weight:600}
+.li .s{font-size:12px;color:var(--tx3);margin-top:2px}
+/* ---------- 底部 Tab ---------- */
+#tabbar{
+  position:absolute;bottom:0;left:0;right:0;height:86px;z-index:40;display:none;
+  background:rgba(9,13,20,.86);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+  border-top:1px solid var(--line);padding:8px 6px 24px;
+}
+#tabbar .tabs{display:flex;height:100%}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer;
+  color:var(--tx3);font-size:10px;font-weight:600;position:relative;transition:color .15s}
+.tab .ico{font-size:21px;line-height:1}
+.tab.on{color:var(--ac)}
+.tab .dot{position:absolute;top:2px;right:calc(50% - 16px);width:8px;height:8px;border-radius:50%;background:var(--dn);border:2px solid var(--ph)}
+.tab.mid .ico{
+  width:46px;height:46px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:22px;
+  background:linear-gradient(135deg,var(--ac),#1fae90);color:#04231c;margin-top:-18px;
+  box-shadow:0 6px 20px rgba(56,217,190,.35);
+}
+.tab.mid.on .ico{box-shadow:0 6px 26px rgba(56,217,190,.6)}
+/* ---------- 顶部推送横幅 ---------- */
+#push{position:absolute;top:10px;left:10px;right:10px;z-index:70;display:none}
+.push-card{
+  background:rgba(21,27,39,.97);backdrop-filter:blur(16px);border:1px solid rgba(56,217,190,.35);
+  border-radius:18px;padding:13px 15px;display:flex;gap:11px;align-items:center;cursor:pointer;
+  box-shadow:0 16px 50px rgba(0,0,0,.6);animation:slideDown .4s cubic-bezier(.2,.9,.3,1.2) both;
+}
+.push-card .pt{font-size:13.5px;font-weight:700}
+.push-card .ps{font-size:12px;color:var(--tx2);margin-top:2px}
+/* ---------- Sheet 弹层 ---------- */
+#sheetWrap{position:absolute;inset:0;z-index:80;display:none}
+.sheet-mask{position:absolute;inset:0;background:rgba(2,4,8,.66);animation:fadeIn .2s both}
+.sheet{
+  position:absolute;left:0;right:0;bottom:0;max-height:88%;overflow-y:auto;
+  background:#0e1420;border-radius:26px 26px 0 0;border-top:1px solid #253048;
+  padding:14px 20px 40px;animation:sheetUp .32s cubic-bezier(.2,.9,.3,1) both;scrollbar-width:none;
+}
+.sheet::-webkit-scrollbar{display:none}
+@keyframes sheetUp{from{transform:translateY(100%)}to{transform:none}}
+.sheet .grab{width:40px;height:4px;border-radius:3px;background:#2a3550;margin:0 auto 14px}
+/* ---------- Toast ---------- */
+#toast{position:absolute;bottom:110px;left:50%;transform:translateX(-50%);z-index:90;
+  background:rgba(21,28,40,.97);border:1px solid var(--line);color:var(--tx);font-size:13px;font-weight:600;
+  padding:11px 18px;border-radius:30px;display:none;white-space:nowrap;box-shadow:0 10px 30px rgba(0,0,0,.5);animation:popIn .25s both}
+/* ---------- Onboarding ---------- */
+.onb{display:flex;flex-direction:column;min-height:100%;padding:26px 26px 40px}
+.onb .body{flex:1}
+.logo-mark{font-size:15px;font-weight:800;letter-spacing:.02em;color:var(--ac);display:flex;align-items:center;gap:7px}
+.onb h1{font-size:27px;line-height:1.32;margin:22px 0 10px}
+.onb .sub{font-size:14.5px;color:var(--tx2);line-height:1.65}
+.pick{border:1px solid var(--line);background:var(--card);border-radius:18px;padding:17px;margin-bottom:12px;cursor:pointer;transition:all .15s;position:relative}
+.pick:active{transform:scale(.98)}
+.pick.on{border-color:var(--ac);background:linear-gradient(160deg,rgba(56,217,190,.09),var(--card))}
+.pick .pt{font-size:16px;font-weight:700;display:flex;gap:9px;align-items:center}
+.pick .ps{font-size:12.5px;color:var(--tx2);margin-top:5px;line-height:1.55}
+.steps{display:flex;gap:5px;margin-bottom:8px}
+.steps i{height:3px;flex:1;border-radius:2px;background:var(--card3)}
+.steps i.on{background:var(--ac)}
+/* 建仓直播 */
+.live-feed .card{animation:popIn .4s both}
+.typing{display:inline-flex;gap:4px;padding:4px 2px}
+.typing i{width:6px;height:6px;border-radius:50%;background:var(--tx3);animation:blink 1.2s infinite}
+.typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
+/* ---------- 今日 ---------- */
+.asset-hero{padding:20px 2px 4px}
+.asset-hero .label{font-size:12.5px;color:var(--tx3);font-weight:600}
+.asset-hero .amt{font-size:38px;font-weight:800;letter-spacing:-.02em;margin:4px 0 3px}
+.asset-hero .chg{font-size:14px;font-weight:700}
+.digest .dg-sec{display:flex;gap:11px;padding:11px 0;border-bottom:1px solid var(--line)}
+.digest .dg-sec:last-child{border-bottom:none;padding-bottom:2px}
+.digest .dg-ico{font-size:16px;width:24px;text-align:center;flex-shrink:0;padding-top:1px}
+.digest .dg-t{font-size:12px;font-weight:800;color:var(--tx2);letter-spacing:.04em;margin-bottom:3px}
+.digest .dg-b{font-size:13.5px;line-height:1.6}
+.digest .dg-b b{color:var(--tx)}
+/* 拟单卡 */
+.order-card{border:1px solid rgba(56,217,190,.3);background:linear-gradient(165deg,rgba(56,217,190,.06),var(--card));border-radius:18px;padding:16px;margin-bottom:12px;animation:popIn .35s both}
+.order-card.done{border-color:var(--line);background:var(--card);opacity:.75}
+.oc-head{display:flex;gap:10px;align-items:center;margin-bottom:10px}
+.oc-action{font-size:16.5px;font-weight:800;line-height:1.4}
+.oc-conf{margin:10px 0}
+.evi{border-top:1px dashed var(--line);margin-top:12px;padding-top:11px;display:none}
+.evi.open{display:block;animation:fadeIn .3s both}
+.evi .e-row{display:flex;gap:9px;margin-bottom:9px;font-size:12.5px;line-height:1.6;color:var(--tx2)}
+.evi .e-row b{color:var(--tx)}
+.evi .e-k{flex-shrink:0;font-weight:800;color:var(--tx3);width:34px;font-size:11px;padding-top:2px}
+.oc-btns{display:flex;gap:9px;margin-top:13px}
+/* ---------- Agent 市场 ---------- */
+.ag-card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:15px;margin-bottom:12px;cursor:pointer;transition:transform .12s}
+.ag-card:active{transform:scale(.98)}
+.ag-stats{display:flex;gap:6px;margin-top:12px}
+.ag-stats>div{flex:1;background:var(--card2);border-radius:10px;padding:8px 6px;text-align:center}
+.ag-stats .v{font-size:14px;font-weight:800}
+.ag-stats .k{font-size:9.5px;color:var(--tx3);margin-top:2px}
+.risk-pips{display:inline-flex;gap:2px;vertical-align:middle}
+.risk-pips i{width:4px;height:10px;border-radius:2px;background:var(--card3)}
+.risk-pips i.on{background:var(--gold)}
+/* ---------- 聊天 ---------- */
+.chat-page{display:flex;flex-direction:column;height:100%;padding:6px 0 0}
+.chat-log{flex:1;overflow-y:auto;padding:8px 18px 12px;scrollbar-width:none}
+.chat-log::-webkit-scrollbar{display:none}
+.msg{max-width:86%;margin-bottom:14px;animation:popIn .3s both}
+.msg.me{margin-left:auto}
+.msg .bub{padding:11px 14px;border-radius:18px;font-size:14px;line-height:1.65}
+.msg.me .bub{background:linear-gradient(135deg,#1e5f52,#17493f);border-radius:18px 18px 5px 18px}
+.msg.ai .bub{background:var(--card2);border:1px solid var(--line);border-radius:18px 18px 18px 5px}
+.msg .src{font-size:10.5px;color:var(--tx3);margin-top:5px;padding-left:4px}
+.msg .bub .mini-table{margin:8px -4px 2px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.mini-table .mt-row{display:flex;align-items:center;gap:8px;padding:9px 11px;border-bottom:1px solid var(--line);background:var(--card)}
+.mini-table .mt-row:last-child{border-bottom:none}
+.chat-input-wrap{padding:10px 16px 26px;border-top:1px solid var(--line);background:var(--ph)}
+.chat-input{display:flex;gap:9px;align-items:center;background:var(--card2);border:1px solid var(--line);border-radius:26px;padding:6px 6px 6px 16px}
+.chat-input input{flex:1;background:none;border:none;outline:none;color:var(--tx);font-size:14px;font-family:inherit;min-width:0}
+.chat-input input::placeholder{color:var(--tx3)}
+.chat-send{width:36px;height:36px;border-radius:50%;border:none;background:var(--ac);color:#04231c;font-size:16px;cursor:pointer;flex-shrink:0;font-weight:800}
+.quota-note{font-size:10.5px;color:var(--tx3);text-align:center;margin-top:7px}
+/* ---------- 图表 ---------- */
+.chart-wrap{position:relative}
+.chart-legend{display:flex;gap:14px;font-size:11px;color:var(--tx2);margin-top:8px}
+.chart-legend i{display:inline-block;width:14px;height:2.5px;border-radius:2px;vertical-align:middle;margin-right:5px}
+.seg{display:flex;background:var(--card2);border-radius:11px;padding:3px;border:1px solid var(--line)}
+.seg>div{flex:1;text-align:center;padding:7px 4px;font-size:12px;font-weight:600;color:var(--tx3);border-radius:8px;cursor:pointer}
+.seg>div.on{background:var(--card3);color:var(--tx)}
+/* ---------- 我的 ---------- */
+.me-group{background:var(--card);border:1px solid var(--line);border-radius:var(--r);margin-bottom:14px;overflow:hidden}
+.me-item{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line);cursor:pointer;font-size:14.5px;font-weight:600}
+.me-item:last-child{border-bottom:none}
+.me-item .mi-ico{width:30px;height:30px;border-radius:9px;background:var(--card3);display:flex;align-items:center;justify-content:center;font-size:15px}
+.me-item .arr{color:var(--tx3);font-size:13px}
+.auth-opt{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px;cursor:pointer}
+.auth-opt.on{border-color:var(--ac);background:rgba(56,217,190,.06)}
+/* 桌面提示 */
+.deskhint{max-width:230px;font-size:12.5px;color:var(--tx3);line-height:1.9}
+.deskhint b{color:var(--tx2)}
+.deskhint .k{color:var(--ac);font-weight:700}
+@media(max-width:760px){
+  body{padding:0}
+  .phone{width:100vw;height:100vh;height:100dvh;border-radius:0;border:none;box-shadow:none}
+  .deskhint{display:none}
+}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="notch"></div>
+  <div class="statusbar">
+    <span style="display:flex;align-items:center"><span class="num" id="sbTime">9:41</span><b class="sb-mode" id="sbMode">模拟盘</b></span>
+    <span style="font-size:12px;letter-spacing:1px">5G ▮▮▮▯ ▐</span>
+  </div>
+  <div id="push"></div>
+  <div id="app"></div>
+  <div id="tabbar"></div>
+  <div id="sheetWrap"></div>
+  <div id="toast"></div>
+</div>
+<div class="deskhint">
+  <b>Freeride v4 · 内部原型</b><br>
+  雇一个 AI 交易员：<span class="k">它干活，你签字，账算得清</span><br><br>
+  三个真差异——<br>
+  <b>带证据的拟单</b>：每单三行依据+把握度<br>
+  <b>逐笔签字</b>：授权逐级放、随时收<br>
+  <b>校准结算</b>：签的拒的 7 天后都对账<br><br>
+  演示动线：选风格 → 挑交易员 → 建仓直播<br>→ 签第一单 → 等预警推送 → 我的·快进结算<br><br>
+  全部为演示假数据 · 非投资建议
+</div>
+<script>
+/* ================= 数据层（全部演示假数据 · 时间锚定 2026-07-07）================= */
+const TODAY='7月7日 周二';
+// 标的宇宙：[中文名, 现价$, 今日涨跌%, 板块]
+const U={
+  NVDA:['英伟达',172.4,1.8,'AI芯片'], TSM:['台积电',248.6,0.9,'AI芯片'], AVGO:['博通',289.3,2.1,'AI芯片'],
+  MU:['美光',139.2,-8.4,'存储'], AMD:['AMD',152.7,0.4,'AI芯片'], ANET:['Arista',132.8,1.2,'网络设备'],
+  VRT:['维谛技术',118.5,3.4,'数据中心电力'], MSFT:['微软',512.3,0.3,'软件'], AAPL:['苹果',228.9,-0.5,'消费电子'],
+  META:['Meta',738.2,1.1,'互联网'], TSLA:['特斯拉',322.6,-1.9,'新能源车'], COIN:['Coinbase',355.4,4.2,'加密概念'],
+  PLTR:['Palantir',148.9,2.8,'AI软件'], PDD:['拼多多',128.4,2.4,'中概电商'], BABA:['阿里巴巴',118.7,1.6,'中概互联'],
+  JD:['京东',38.9,0.7,'中概电商'], BIDU:['百度',92.3,-0.8,'中概AI'],
+  JNJ:['强生',156.8,0.2,'医疗红利'], KO:['可口可乐',71.2,0.1,'消费红利'], PG:['宝洁',168.4,-0.2,'消费红利'],
+  O:['Realty Income',58.9,0.4,'REITs'], VZ:['威瑞森',43.2,0.3,'电信红利'], MO:['奥驰亚',54.6,0.5,'烟草红利'],
+  SPY:['标普500 ETF',628.4,0.4,'指数'], QQQ:['纳指100 ETF',568.2,0.7,'指数'], TLT:['20年美债 ETF',92.8,0.6,'债券'],
+  GLD:['黄金 ETF',312.5,0.8,'贵金属'], BTC:['比特币',118400,2.2,'加密'], ETH:['以太坊',4380,3.1,'加密'], SOL:['Solana',218.4,5.2,'加密'],
+};
+const NM=s=>U[s]?U[s][0]:s, PX=s=>U[s]?U[s][1]:0, CH=s=>U[s]?U[s][2]:0;
+
+// 个股异动原因（Cortex Digest 式白话）
+const WHY={
+  NVDA:'路透报道商务部正评估 Blackwell 对华出口新规，盘前一度 -3%，随后被白宫顾问否认，资金回流',
+  MU:'Q4 指引毛利率口径转保守，市场解读为 HBM 提价见顶，盘后大跌——但 HBM4 产能 2027 年前已售罄的事实没变',
+  TSM:'6 月营收同比 +31%，好于预期，7/16 财报前资金提前卡位',
+  VRT:'亚马逊宣布追加 $80 亿数据中心资本开支，液冷订单逻辑再强化',
+  BTC:'现货 ETF 上周净流入 $28 亿创 5 月以来新高，突破 $118k 关口',
+  TSLA:'6 月中国交付环比 -11%，Robotaxi 奥斯汀试点范围扩大未能对冲',
+  PDD:'Temu 美国订单量在关税落地后恢复至 4 月水平，高盛上调评级',
+  COIN:'CLARITY 法案参议院过审预期升温，交易量回暖',
+  SOL:'SOL 现货 ETF 获批概率被彭博分析师上调至 90%',
+  BABA:'通义 App 月活破 2 亿，云业务重回 20% 增速',
+};
+// 今日大盘背景（日报第一段）
+const BACKDROP='上周五非农新增 11.2 万低于预期，9 月降息概率升至 <b>78%</b>；纳指周一收涨 0.7% 再创新高。本周焦点：周三 CPI、周四台积电月度营收后的财报季开锣。风险点：对华芯片出口新规传闻仍未落地。';
+
+// ============ 8 个 AI 交易员（eToro trader profile 规格）============
+// 重要：monthly（近 12 个月，25/08→26/07）是唯一事实源；ytd 与最大回撤在运行时由它导出，杜绝口径打架
+const AGENTS=[
+ {id:'ax',emoji:'🔥',name:'算力引擎',tags:['AI 算力','进取'],risk:7,ytd:0,dd:0,win:64,pf:2.1,hold:'3-8 周',fans:12847,months:26,
+  bio:'只做 AI 算力一条产业链：芯片→网络→电力→冷却。产业链交叉验证驱动，龙头集中持有。',
+  rules:['单票上限 22%','组合回撤 15% 强制减半仓','财报发布前 48h 不开新仓'],
+  port:[['NVDA',22],['TSM',16],['AVGO',12],['VRT',9],['ANET',8],['MU',6]],
+  monthly:[4.2,6.1,8.3,-9.6,-8.4,7.8,7.2,-3.1,9.4,6.8,-2.2,5.1],
+  confess:'25 年 11-12 月连着两个跌月回吐约 17%，就是图上最深那段。教训固化成了规则第 2 条。',
+  trades:[['07-03','买','NVDA','Blackwell Ultra 出货指引上修，供应链交叉验证通过',1.2],
+          ['06-28','卖','AMD','MI400 送样延期，相对强度跌出前三',-2.1],
+          ['06-19','买','VRT','北美数据中心电力缺口扩大，订单能见度到 2028',8.7],
+          ['06-11','买','TSM','CoWoS 月产能爬坡超指引',4.2]]},
+ {id:'dv',emoji:'🛡️',name:'红利堡垒',tags:['红利防守','稳健'],risk:3,ytd:0,dd:0,win:71,pf:1.8,hold:'6 个月+',fans:31205,months:38,
+  bio:'只买连续 10 年以上提高分红的公司，股息自动再投入。目标是睡得着的年化 8-12%。',
+  rules:['只买股息连增 10 年以上','单票估值高于 5 年均值 30% 就换仓','永远留 10% 现金'],
+  port:[['JNJ',18],['KO',16],['PG',15],['O',14],['VZ',12],['MO',10]],
+  monthly:[0.9,1.4,-0.7,2.4,0.6,1.2,-2.1,-1.6,1.9,1.1,2.2,0.8],
+  confess:'涨得慢，牛市里会明显跑输大盘（今年 2-3 月也连跌过两个月）——这是策略代价，不是失误。',
+  trades:[['07-01','买','O','股息率回到 5.8%，利率下行周期 REITs 修复',0.9],
+          ['06-24','卖','PG','估值高于 5 年均值 31%，触发换仓纪律',12.4],
+          ['06-24','买','MO','换入：股息率 7.2%，连增 54 年',1.1]]},
+ {id:'ev',emoji:'⚡',name:'事件猎手',tags:['事件驱动','进取'],risk:8,ytd:0,dd:0,win:57,pf:2.6,hold:'2-10 天',fans:8932,months:19,
+  bio:'只赚"日历上写着的钱"：财报、并购、指数纳入、产品发布。事前建仓，事件落地就走。',
+  rules:['每笔仓位不超过 8%','事件落地 24h 内必须了结','同时最多持有 6 个事件'],
+  port:[['TSM',8],['PLTR',7],['META',6],['COIN',6],['PDD',5]],
+  monthly:[4.8,-3.4,3.1,6.2,2.4,-7.6,-5.8,4.9,6.4,3.8,2.6,3.1],
+  confess:'胜率只有 57%，今年 1-2 月还连亏了两个月——这策略赚的是赔率不是胜率，接受不了别跟我。',
+  trades:[['07-06','买','TSM','7/16 财报，CoWoS 提价预期未被定价',0.3],
+          ['07-02','买','COIN','CLARITY 法案参议院表决窗口',6.8],
+          ['06-30','卖','MSFT','Build 大会行情兑现，纪律离场',3.1]]},
+ {id:'bt',emoji:'🌊',name:'链上信号',tags:['加密','高波动'],risk:9,ytd:0,dd:0,win:52,pf:2.9,hold:'1-6 周',fans:22418,months:31,
+  bio:'BTC/ETH/SOL 趋势跟踪，用 ETF 资金流 + 链上换手做信号。趋势破位无条件砍，绝不抄底。',
+  rules:['只做 BTC/ETH/SOL 三个','20 日趋势线破位清仓','单日波动超 12% 自动降杠杆'],
+  port:[['BTC',42],['ETH',22],['SOL',12]],
+  monthly:[9.2,-6.4,14.8,18.6,7.4,-16.2,-15.4,-4.8,12.4,16.8,9.6,4.2],
+  confess:'今年 1-3 月从高点连续回撤超 30%（图上看得见）。这是加密市场的常态，跟单前先想清楚。',
+  trades:[['07-05','买','SOL','SOL ETF 获批概率上调至 90%，资金流转正',9.4],
+          ['06-27','买','BTC','ETF 周净流入回到 $20 亿上方，趋势确认',5.1],
+          ['06-15','卖','ETH','跌破 20 日线，纪律砍仓',-6.2]]},
+ {id:'cn',emoji:'🐉',name:'中概守望',tags:['中概','均衡'],risk:6,ytd:0,dd:0,win:49,pf:1.2,hold:'2-6 个月',fans:5210,months:22,
+  bio:'只买回购+低估值的中概龙头，赚估值修复的钱。需要耐心，也需要运气。',
+  rules:['只买回购收益率 3%+ 的公司','政策黑天鹅 48h 内强制降仓一半','单票上限 20%'],
+  port:[['PDD',20],['BABA',18],['JD',12],['BIDU',10]],
+  monthly:[3.1,-4.2,2.8,-7.2,-6.4,5.6,3.2,2.4,-1.8,-2.1,-3.2,-0.6],
+  confess:'低估了 5 月起电商价格战的烈度，最近 3 个月 -5.8%、还在跌。你该看清这个数字再决定。',
+  trades:[['07-04','买','PDD','Temu 订单恢复 + 高盛上调，左侧加仓',2.4],
+          ['06-20','卖','JD','外卖大战烧钱超预期，减一半',-7.8],
+          ['06-08','买','BABA','回购额度上调至 $250 亿',3.4]]},
+ {id:'mc',emoji:'🧭',name:'宏观舵手',tags:['资产轮动','稳健'],risk:4,ytd:0,dd:0,win:68,pf:1.6,hold:'1-3 个月',fans:18730,months:44,
+  bio:'股、债、黄金、现金四象限轮动，跟着增长和通胀走，月度再平衡。全天候思路的散户版。',
+  rules:['任何资产不超过 45%','月末最后一个交易日再平衡','VIX>30 时黄金+现金至少 40%'],
+  port:[['QQQ',32],['SPY',13],['TLT',20],['GLD',18]],
+  monthly:[1.6,0.4,2.2,2.8,-2.4,-2.1,1.4,0.6,2.6,1.5,0.9,1.6],
+  confess:'去年 12 月到今年 1 月那波切换慢了半拍、连亏两个月——轮动模型赚的是纪律的钱，不是速度的钱。',
+  trades:[['06-30','买','GLD','月度再平衡：通胀粘性上修，黄金权重 15%→18%',0.8],
+          ['06-30','卖','TLT','同上：债券 23%→20%',0.6],
+          ['05-30','买','QQQ','增长因子连续 3 月走强',6.4]]},
+ {id:'gr',emoji:'♟️',name:'网格快手',tags:['网格套利','均衡'],risk:6,ytd:0,dd:0,win:74,pf:0.9,hold:'1-5 天',fans:14562,months:28,
+  bio:'在 TSLA、COIN 这类高波动票上挂网格，赚波动的钱不赌方向。胜率高但单笔盈亏比低，靠次数复利。',
+  rules:['只选 90 日波动率前 20% 的票','单格利润目标 1.2%','趋势单边突破就停格观望'],
+  port:[['TSLA',24],['COIN',20],['PLTR',12]],
+  monthly:[2.1,2.6,-4.2,-3.8,2.4,3.1,1.8,-2.6,3.4,2.8,2.2,2.6],
+  confess:'胜率 74% 但盈亏比只有 0.9——去年 10-11 月单边行情连亏两个月。网格赚震荡，不赚趋势。',
+  trades:[['07-06','卖','TSLA','网格第 41 格触发，+1.2%',1.2],
+          ['07-06','买','COIN','网格第 38 格触发',-0.4],
+          ['07-03','买','TSLA','网格第 40 格触发',0.8]]},
+ {id:'ct',emoji:'🧊',name:'逆向温度计',tags:['逆向','进取'],risk:7,ytd:0,dd:0,win:61,pf:1.9,hold:'2-8 周',fans:7654,months:24,
+  bio:'恐慌贪婪指数到极端就反着来：极度恐慌分批买，极度贪婪分批卖。买在无人问津处。',
+  rules:['恐慌指数<20 才开始买','贪婪指数>80 开始减','每次只动 1/4 仓'],
+  port:[['MU',14],['TSLA',12],['BIDU',8],['GLD',10]],
+  monthly:[3.4,4.8,-5.4,-6.2,-3.1,6.4,4.2,-2.2,5.8,4.6,2.4,3.8],
+  confess:'逆向的代价是"早了"：去年 10-12 月连扛三个跌月才等到反转。平均要抗 2-3 周浮亏。',
+  trades:[['07-07','买','MU','财报错杀 -8%，恐慌情绪读数 17，分批第 1/4',0],
+          ['06-25','卖','META','贪婪读数 84，减仓 1/4',11.2],
+          ['06-12','买','BIDU','中概 AI 无人问津，读数 15',-2.1]]},
+];
+const AG=id=>AGENTS.find(a=>a.id===id);
+// ytd 与最大回撤全部由 monthly 程序化导出（monthly 是唯一事实源，杜绝三套数字打架）
+const cumRet=m=>m.reduce((v,x)=>v*(1+x/100),1);
+const maxDDm=m=>{let v=1,pk=1,dd=0;for(const x of m){v*=1+x/100;pk=Math.max(pk,v);dd=Math.min(dd,v/pk-1)}return dd*100};
+AGENTS.forEach(a=>{a.ytd=+((cumRet(a.monthly)-1)*100).toFixed(1);a.dd=+maxDDm(a.monthly).toFixed(1);});
+const SPY12=[1.2,-0.8,1.9,2.4,-1.6,1.1,0.8,-2.2,2.6,1.4,0.9,1.2];
+const SPYYTD=+((cumRet(SPY12)-1)*100).toFixed(1);
+// 风格 → 推荐交易员
+const MATCH={steady:['dv','mc','gr'],balanced:['mc','gr','ct'],bold:['ax','ev','bt']}; // 均衡档只推回撤 ≤15% 左右的，别把 17% 回撤的 ax 塞给"能接受 15%"的人
+const RISKNAME={steady:'稳健型',balanced:'均衡型',bold:'进取型'};
+
+// ============ 月度价值账单（Wealthfront 式"看得见的干活"）============
+const BILL={total:47,save:214,items:[
+ ['👁️','盯盘','7×24 全月无休，覆盖 6 个市场时区','604 小时'],
+ ['⚡','异动预警','你打开行情 App 之前，单已经拟好了','12 次'],
+ ['📝','拟单待签','其中 TA 签了 9 张、拒了 3 张','12 张'],
+ ['⚖️','月度再平衡','偏离目标配置 >5% 自动触发','3 次'],
+ ['🛑','拦截冲动','两次深夜追高在确认页被风控卡住','2 次'],
+ ['💸','省下成本','拆单+限价执行 · 每一笔的省法都可点开回查','$214'],
+ ['📰','日报','工作日早晨 8:00 准时，TA 读了 19 篇','22 篇'],
+]};
+
+// ============ 问财式选股语料（自然语言 → 结构化结果）============
+const SCREENS=[
+ {re:/(错杀|超跌|被低估|unfair|便宜).*(AI|芯片|算力)|(?:AI|芯片).*(错杀|超跌|低估)/i,
+  cond:'近 20 日跌幅 >8% + HBM/算力营收占比 >30% + 下修后 PE 低于 3 年均值',
+  list:[['MU','-8.4% · 财报口径误读，HBM4 已售罄'],['AMD','-6.2% · MI400 延期但份额逻辑未破'],['BIDU','-11% · AI 收入增速 34% 却按传统搜索估值']]},
+ {re:/(高股息|分红|红利|吃息)/,
+  cond:'股息率 >4% + 连续加息 10 年以上 + 派息率 <70%',
+  list:[['MO','股息率 7.2% · 连增 54 年'],['VZ','股息率 6.4% · 连增 18 年'],['O','股息率 5.8% · 月度派息']]},
+ {re:/(财报|业绩).*(超预期|好|亮眼)|超预期/,
+  cond:'最近一季 EPS 超预期 >10% + 上调全年指引',
+  list:[['TSM','6 月营收 +31%，连续 5 季超预期'],['VRT','订单积压 $85 亿创纪录'],['PLTR','政府订单同比 +52%']]},
+ {re:/(中概|中国|港股).*(跌|便宜|低估|买)|中概/,
+  cond:'回购收益率 >3% + PE 低于 5 年均值 40%+',
+  list:[['BABA','回购 $250 亿 · PE 11 倍'],['PDD','净现金占市值 38%'],['JD','PE 8 倍，但外卖战是变量']]},
+ {re:/(降息|利率).*(受益|买什么|机会)/,
+  cond:'降息受益：久期资产 + 高负债成长 + 贵金属',
+  list:[['TLT','9 月降息概率 78%，久期弹性最大'],['O','REITs 融资成本直接受益'],['GLD','实际利率下行 + 央行购金']]},
+];
+/* ================= 状态机（单一 STATE，全局唯一事实源）================= */
+const FRESH={
+  phase:'onb', onb:1, risk:null, pick:null,
+  mode:'paper',                 // paper=模拟盘 live=实盘
+  cash:100000, cap0:100000, watch:[], pos:{}, // pos: {sym:{qty,cost,agent}}
+  copies:{},                    // {agentId:{alloc,day}}
+  pend:[], hist:[], autoLog:[], // 待签拟单 / 已处理(含拒) / 自动处理留痕
+  chat:[], quota:20, seq:0,
+  auth:1,                       // 1只建议 2限额内自动 3规矩内全自动
+  authLimit:2000, pro:false, streak:1,
+  pushFired:false, dayClosed:false, chartRange:'1M',
+};
+let S=null;
+try{S=JSON.parse(localStorage.getItem('frv4')||'null')}catch(e){}
+if(!S||!S.phase)S=JSON.parse(JSON.stringify(FRESH));
+Object.keys(FRESH).forEach(k=>{if(S[k]===undefined)S[k]=JSON.parse(JSON.stringify(FRESH[k]))}); // 旧版本状态兼容
+const save=()=>{try{localStorage.setItem('frv4',JSON.stringify(S))}catch(e){}};
+const reset=()=>{localStorage.removeItem('frv4');location.reload()};
+
+/* ---------- 工具 ---------- */
+const $=id=>document.getElementById(id);
+const money=(n,d=0)=>(n<0?'−':'')+'$'+Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const pm=(n,d=0)=>(n>=0?'+':'−')+'$'+Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const sign=n=>(n>=0?'+':'-');
+const pctS=(n,d=1)=>(n>=0?'+':'')+n.toFixed(d)+'%';
+const cls=n=>n>=0?'up':'dn';
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+function mulberry(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+// 确定性净值序列（seed 固定 → 每次渲染一致）
+function genCurve(n,drift,vol,seed){const r=mulberry(seed);let v=100,out=[];for(let i=0;i<n;i++){v*=1+drift+(r()-0.48)*vol;out.push(v)}return out}
+
+/* ---------- 组合计算（一切数字由此导出）---------- */
+const posVal=()=>Object.entries(S.pos).reduce((t,[s,p])=>t+p.qty*PX(s),0);
+const totalVal=()=>S.cash+posVal();
+const totPnl=()=>totalVal()-(S.cap0||100000);
+// 今日盈亏：当天买入的头寸按「现价-成本」计（首日 今日≡累计，杜绝"今日>累计"的穿帮）
+const dayPnl=()=>Object.entries(S.pos).reduce((t,[s,p])=>t+(p.d0?(PX(s)-p.cost)*p.qty:p.qty*PX(s)*(CH(s)/100)/(1+CH(s)/100)),0);
+function buy(sym,amt,agent){if(amt>S.cash)amt=S.cash;const q=amt/PX(sym);
+  const p=S.pos[sym]||{qty:0,cost:0,agent};const nc=(p.qty*p.cost+q*PX(sym))/(p.qty+q);
+  S.pos[sym]={qty:p.qty+q,cost:nc,agent:p.agent||agent,d0:1};S.cash-=amt;}
+function sell(sym,amt){const p=S.pos[sym];if(!p)return;let q=Math.min(amt/PX(sym),p.qty);
+  S.cash+=q*PX(sym);p.qty-=q;if(p.qty*PX(sym)<1)delete S.pos[sym];}
+// 跟单建仓：按现价成交，首日盈亏为 0——刚上车就浮盈是假的，不装
+function copyAgent(id,alloc){S.copies[id]={alloc,day:'07-07'};const a=AG(id);
+  a.port.forEach(([sym,w])=>{const amt=alloc*w/100;const fill=PX(sym);
+    const q=amt/fill;const p=S.pos[sym]||{qty:0,cost:0,agent:id};
+    S.pos[sym]={qty:p.qty+q,cost:(p.qty*p.cost+q*fill)/(p.qty+q),agent:p.agent||id,d0:1};S.cash-=amt;});}
+const copiedIds=()=>Object.keys(S.copies);
+const agentEquity=id=>Object.entries(S.pos).filter(([s,p])=>p.agent===id).reduce((t,[s,p])=>t+p.qty*PX(s),0);
+const agentPnl=id=>Object.entries(S.pos).filter(([s,p])=>p.agent===id).reduce((t,[s,p])=>t+p.qty*(PX(s)-p.cost),0);
+
+/* ---------- 拟单系统（授权分层在这里真实生效）---------- */
+// 返回 true = 已按授权自动执行；false = 进入待签队列。调用方据此措辞，别对用户撒谎
+function mkPend(o){o.id='p'+(++S.seq);
+  const auto=((S.auth===3)||(S.auth===2&&o.amt<=S.authLimit))&&!isNight(); // 深夜拦截对自动单同样生效
+  if(auto){ // 限额内/全自动：直接执行 + 留痕，不打扰用户
+    if(o.side==='买入')buy(o.sym,o.amt,o.agent);else sell(o.sym,o.amt);
+    o.st='auto';S.hist.unshift(o);
+    S.autoLog.unshift({ico:'⚙️',t:`按授权自动执行：${o.side} ${NM(o.sym)} ${money(o.amt)}`,
+      s:S.auth===3?'全自动授权 · 纪律内 · 可在战绩页回查':`限额内自动（单笔 ≤ ${money(S.authLimit)}）· 可回查`,ts:'刚刚'});
+    save();return true;}
+  o.st='wait';S.pend.unshift(o);save();return false;}
+// 深夜冲动拦截（demo 里只由演示控制台触发，避免真实时钟与 9:41 的 mock 时间打架；正式版按真实时间）
+const isNight=()=>!!window._forceNight;
+function signPend(id,nightOk){const o=S.pend.find(x=>x.id===id);if(!o)return;
+  if(isNight()&&!nightOk){openSheet(`<h2>🌙 现在是深夜</h2>
+    <div class="card" style="margin-top:14px"><div style="font-size:13.5px;line-height:1.8;color:var(--tx2)">
+    历史上散户深夜做的决定，赢面显著低于早晨。这张单不会消失，<b style="color:var(--tx)">明早它还在，价格逻辑我会重新核一遍</b>。</div></div>
+    <button class="btn" onclick="closeSheet();toast('✓ 好决定 · 明早见');window._forceNight=false">睡醒再说（推荐）</button>
+    <button class="btn subtle" onclick="closeSheet();window._forceNight=false;signPend('${id}',1)">我想清楚了，仍要执行</button>`);return;}
+  if(o.side==='买入')buy(o.sym,o.amt,o.agent);else sell(o.sym,o.amt);
+  o.st='done';o.doneAt='09:41';S.hist.unshift(o);S.pend=S.pend.filter(x=>x.id!==id);
+  save();toast('✓ 已按 '+AG(o.agent).name+' 的方案执行');render();}
+function rejPend(id){const o=S.pend.find(x=>x.id===id);if(!o)return;
+  o.st='rej';S.hist.unshift(o);S.pend=S.pend.filter(x=>x.id!==id);
+  save();toast('已拒绝 · 它会记住这次选择');render();}
+
+/* ---------- SVG 图表 ---------- */
+function svgLine(series,w,h,pad=6){ // series:[{d,c,dash,fill,lab}]
+  const all=series.flatMap(s=>s.d);const mn=Math.min(...all),mx=Math.max(...all),rg=mx-mn||1;
+  const X=(s,i)=>pad+i*(w-2*pad-46)/(s.d.length-1);
+  const Y=v=>h-pad-(v-mn)/rg*(h-2*pad);
+  let out='';
+  series.forEach((s,si)=>{
+    const pts=s.d.map((v,i)=>`${X(s,i).toFixed(1)},${Y(v).toFixed(1)}`).join(' ');
+    if(s.fill){out+=`<polygon points="${pad},${h-pad} ${pts} ${X(s,s.d.length-1).toFixed(1)},${h-pad}" fill="url(#gr${si})" opacity=".35"/>
+      <defs><linearGradient id="gr${si}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${s.c}" stop-opacity=".5"/><stop offset="1" stop-color="${s.c}" stop-opacity="0"/></linearGradient></defs>`;}
+    out+=`<polyline points="${pts}" fill="none" stroke="${s.c}" stroke-width="2" ${s.dash?'stroke-dasharray="4 4" stroke-width="1.5"':''} stroke-linejoin="round" stroke-linecap="round"/>`;
+    const lx=X(s,s.d.length-1),ly=Y(s.d[s.d.length-1]);
+    out+=`<circle cx="${lx}" cy="${ly}" r="3" fill="${s.c}"/><text x="${lx+6}" y="${ly+4}" font-size="9.5" fill="${s.c}" font-weight="700">${s.lab||''}</text>`;
+  });
+  return `<svg width="100%" viewBox="0 0 ${w} ${h}" style="display:block">${out}</svg>`;
+}
+function svgSpark(d,c,w=72,h=26){const mn=Math.min(...d),mx=Math.max(...d),rg=mx-mn||1;
+  const pts=d.map((v,i)=>`${(i*(w-2)/(d.length-1)+1).toFixed(1)},${(h-2-(v-mn)/rg*(h-4)).toFixed(1)}`).join(' ');
+  return `<svg width="${w}" height="${h}"><polyline points="${pts}" fill="none" stroke="${c}" stroke-width="1.6" stroke-linejoin="round"/></svg>`;}
+function svgBars(monthly,w=330,h=76){ // 月度收益：正薄荷/负珊瑚，柱间 2px 缝，零轴基线
+  const mx=Math.max(...monthly.map(Math.abs))||1;const bw=w/monthly.length;const zero=h/2;
+  let out=`<line x1="0" y1="${zero}" x2="${w}" y2="${zero}" stroke="#1d2534" stroke-width="1"/>`;
+  monthly.forEach((v,i)=>{const bh=Math.max(Math.abs(v)/mx*(h/2-6),2);
+    const y=v>=0?zero-bh:zero;
+    out+=`<rect x="${(i*bw+1.5).toFixed(1)}" y="${y.toFixed(1)}" width="${(bw-3).toFixed(1)}" height="${bh.toFixed(1)}" rx="2.5" fill="${v>=0?'var(--up)':'var(--dn)'}" opacity="${v>=0?'.85':'.9'}"/>`;});
+  return `<svg width="100%" viewBox="0 0 ${w} ${h}" style="display:block">${out}</svg>`;}
+const riskPips=n=>'<span class="risk-pips">'+Array.from({length:10},(_,i)=>`<i class="${i<n?'on':''}"></i>`).join('')+'</span>';
+
+/* ---------- 全局 UI：路由 / Sheet / Toast / 推送 ---------- */
+const V={};
+function go(tab){S.tab=tab;save();render();$('app').scrollTop=0;}
+function render(){
+  $('sbMode').style.display=S.phase==='app'?'inline-block':'none';
+  $('sbMode').className='sb-mode'+(S.mode==='live'?' live':'');
+  $('sbMode').textContent=S.mode==='live'?'实盘':'模拟盘';
+  if(S.phase==='onb'){$('tabbar').style.display='none';$('app').innerHTML=V['onb'+S.onb]();return;}
+  $('tabbar').style.display='block';renderTabbar();
+  $('app').innerHTML=(V[S.tab]||V.today)();
+  if(S.tab==='chat')chatScroll();
+  if(S.tab==='today'&&!window._heroAnim){window._heroAnim=1;const el=$('heroAmt');
+    if(el){const target=totalVal(),t0=performance.now();
+      (function f(t){const p=Math.min((t-t0)/750,1);const e=1-Math.pow(1-p,3);
+        el.textContent=money(target*0.988+target*0.012*e,2);if(p<1)requestAnimationFrame(f);})(t0);}}
+}
+function renderTabbar(){
+  const t=[['today','◉','今日'],['market','✦','发现'],['chat','💬','问 AI'],['port','📊','持仓'],['me','☰','我的']];
+  $('tabbar').innerHTML='<div class="tabs">'+t.map(([k,i,n])=>
+    `<div class="tab ${k==='chat'?'mid ':''}${S.tab===k?'on':''}" onclick="go('${k}')">
+      <span class="ico">${i}</span><span>${n}</span>
+      ${k==='today'&&S.pend.length?'<span class="dot"></span>':''}</div>`).join('')+'</div>';
+}
+function openSheet(html){$('sheetWrap').style.display='block';
+  $('sheetWrap').innerHTML=`<div class="sheet-mask" onclick="closeSheet()"></div><div class="sheet"><div class="grab"></div>${html}</div>`;}
+function closeSheet(){$('sheetWrap').style.display='none';$('sheetWrap').innerHTML='';}
+let toastT=null;
+function toast(msg){$('toast').textContent=msg;$('toast').style.display='block';
+  clearTimeout(toastT);toastT=setTimeout(()=>$('toast').style.display='none',2200);}
+let pushT=null;
+function push(ico,t,s,fn){$('push').style.display='block';
+  $('push').innerHTML=`<div class="push-card" onclick="dismissPush();(${fn})()">
+    <div class="avatar" style="font-size:19px">${ico}</div>
+    <div class="grow"><div class="pt">${t}</div><div class="ps">${s}</div></div>
+    <div class="dim" style="font-size:11px">现在</div></div>`;
+  clearTimeout(pushT);pushT=setTimeout(dismissPush,9000);}
+function dismissPush(){$('push').style.display='none';$('push').innerHTML='';}
+/* ================= Onboarding（3 步到 aha + 建仓直播）================= */
+function onbShell(step,inner,cta,ctaFn,ctaOff){
+  return `<div class="onb"><div class="steps">${[1,2,3,4].map(i=>`<i class="${i<=step?'on':''}"></i>`).join('')}</div>
+  <div class="logo-mark">✦ FREERIDE</div><div class="body">${inner}</div>
+  ${cta?`<button class="btn" id="onbCta" onclick="${ctaFn}" ${ctaOff?'disabled':''}>${cta}</button>`:''}
+  <div class="dim" style="font-size:10.5px;text-align:center;margin-top:12px">内部演示 · 全部为模拟数据 · 非投资建议</div></div>`;
+}
+V.onb1=()=>onbShell(1,`
+  <h1>别再自己盯盘了。<br>雇一个 <span style="color:var(--ac)">AI 交易员</span>。</h1>
+  <div class="sub" style="margin-bottom:10px">它 7×24 替你盯市场、拟好每一笔交易等你签字。<br>战绩全公开，先用模拟资金试用，随时解雇。</div>
+  <div class="bl" style="font-size:12px;font-weight:600;margin-bottom:20px;cursor:pointer" onclick="whySheet()">它和 Robinhood Cortex / eToro 跟单有什么不同？›</div>
+  <div style="font-size:12px;font-weight:800;color:var(--tx3);letter-spacing:.06em;margin-bottom:10px">你希望它帮你怎么管钱？</div>
+  ${[['steady','🛡️','稳一点','少亏为先。能接受的最大回撤 10% 以内，目标跑赢存款和通胀'],
+     ['balanced','⚖️','平衡一点','涨要跟上、跌要扛住。能接受 15% 左右的回撤换取更高收益'],
+     ['bold','🚀','进取一点','我要的是超额收益。能承受 25%+ 的回撤和大起大落']]
+    .map(([k,e,t,s])=>`<div class="pick ${S.risk===k?'on':''}" onclick="S.risk='${k}';save();render()">
+      <div class="pt">${e} ${t} ${S.risk===k?'<span style="margin-left:auto;color:var(--ac)">✓</span>':''}</div><div class="ps">${s}</div></div>`).join('')}
+`, '看看适合我的 AI 交易员','S.onb=2;save();render()',!S.risk);
+
+V.onb2=()=>{
+  const list=MATCH[S.risk];
+  return onbShell(2,`
+  <h1>${RISKNAME[S.risk]}的钱，<br>这 3 位管得最好。</h1>
+  <div class="sub" style="margin-bottom:20px">战绩、最大回撤、每一笔交易全公开——像挑基金经理一样挑它。</div>
+  ${list.map(id=>{const a=AG(id);const sel=S.pick===id;
+    return `<div class="pick ${sel?'on':''}" onclick="S.pick='${id}';save();render()">
+      <div class="row"><div class="avatar">${a.emoji}</div>
+        <div class="grow"><div class="pt">${a.name} ${sel?'<span style="color:var(--ac)">✓</span>':''}</div>
+          <div style="margin-top:3px">${a.tags.map(t=>`<span class="tag gray">${t}</span>`).join(' ')}</div></div>
+        <div style="text-align:right"><div class="num ${cls(a.ytd)}" style="font-size:19px;font-weight:800">${pctS(a.ytd)}</div>
+          <div class="dim" style="font-size:10px">近 12 个月</div></div></div>
+      <div class="ps" style="margin-top:9px">${a.bio}</div>
+      <div class="row between" style="margin-top:10px;font-size:11px" class="dim">
+        <span class="dim">最大回撤 <b class="dn num">${a.dd}%</b></span>
+        <span class="dim">胜率 <b class="num" style="color:var(--tx)">${a.win}%</b></span>
+        <span class="dim">风险 ${riskPips(a.risk)}</span>
+        <span class="bl" onclick="event.stopPropagation();agentSheet('${id}')">详情 ›</span></div>
+    </div>`;}).join('')}
+`, '就它了 · 下一步','S.onb=3;save();render()',!S.pick)};
+
+V.onb3=()=>{const a=AG(S.pick);S.amt=S.amt||100000;
+  return onbShell(3,`
+  <div class="row" style="margin:14px 0 6px"><div class="avatar lg">${a.emoji}</div>
+    <div><h1 style="margin:0;font-size:23px">雇用「${a.name}」</h1>
+    <div class="dim" style="font-size:12.5px;margin-top:4px">先发一笔<b style="color:var(--ac)">模拟资金</b>试用 · 表现好再谈真钱</div></div></div>
+  <div class="sec-title">给它多少模拟资金？</div>
+  <div class="row" style="gap:8px">${[50000,100000,300000].map(v=>
+    `<div class="chip ${S.amt===v?'on':''}" style="flex:1;justify-content:center;padding:13px" onclick="S.amt=${v};save();render()">${money(v)}</div>`).join('')}</div>
+  <div class="sec-title">它的权限（试用期）</div>
+  <div class="card" style="margin-bottom:0">
+    <div class="row"><span style="font-size:18px">✍️</span><div class="grow">
+      <div style="font-size:14px;font-weight:700">只出方案，你来签字</div>
+      <div class="dim" style="font-size:12px;margin-top:2px">每一笔买卖都先拟好单、写清依据，等你点头才执行。转正后可逐步放权。</div></div></div>
+    <div class="divider"></div>
+    <div class="row"><span style="font-size:18px">🧾</span><div class="grow">
+      <div style="font-size:14px;font-weight:700">纪律写死，拉不走</div>
+      <div class="dim" style="font-size:12px;margin-top:2px">${a.rules.join(' · ')}</div></div></div>
+  </div>
+`, `发 ${money(S.amt||100000)} 模拟资金 · 开始建仓`,'startBuild()')};
+
+/* ---- 建仓直播 ---- */
+function startBuild(){S.cash=S.amt;S.cap0=S.amt;S.onb=4;save();render();}
+const BUILDNOTE={NVDA:'算力核心，单票顶格',TSM:'代工独家，财报前卡位',AVGO:'ASIC 第二曲线',VRT:'电力缺口最确定',ANET:'网络带宽瓶颈',MU:'HBM 错杀加仓',JNJ:'连增 62 年压舱石',KO:'股息连增 63 年',PG:'现金流之王',O:'月度派息 REITs',VZ:'6.4% 股息率',MO:'7.2% 股息率',QQQ:'增长因子主仓',SPY:'底仓',TLT:'降息受益久期',GLD:'通胀对冲',TSLA:'高波动网格标的',COIN:'波动率前 5%',PLTR:'事件+波动双属性',META:'反垄断落地事件',PDD:'回购+订单修复',BABA:'回购 $250 亿',JD:'低估但有变量',BIDU:'中概 AI 遗珠',BTC:'趋势主仓',ETH:'生态 Beta',SOL:'ETF 获批事件'};
+V.onb4=()=>{const a=AG(S.pick);
+  setTimeout(()=>runBuild(),300);
+  return `<div class="onb"><div class="steps"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div>
+  <div class="logo-mark">✦ FREERIDE</div>
+  <div class="row" style="margin:18px 0 4px"><div class="avatar">${a.emoji}</div>
+    <div><h2>「${a.name}」正在建仓</h2><div class="dim" style="font-size:12px">按它的模型组合执行 · 拆单降低冲击成本</div></div></div>
+  <div class="live-feed" id="feed" style="margin-top:14px"></div>
+  <div id="buildDone"></div></div>`;
+};
+function runBuild(){
+  const a=AG(S.pick),feed=$('feed');if(!feed||feed.dataset.run)return;feed.dataset.run='1';
+  const steps=a.port.map(([sym,w])=>({sym,w}));
+  let i=0;
+  const think=document.createElement('div');
+  think.className='card';think.innerHTML=`<span class="typing"><i></i><i></i><i></i></span> <span class="dim" style="font-size:12.5px">读取 ${RISKNAME[S.risk]}偏好 · 校验 ${a.rules.length} 条纪律 · 生成执行序列…</span>`;
+  feed.appendChild(think);
+  setTimeout(function next(){
+    if(i===0)think.remove();
+    if(i<steps.length){
+      const {sym,w}=steps[i];const amt=S.amt*w/100;
+      const el=document.createElement('div');el.className='card';
+      el.innerHTML=`<div class="row"><div class="avatar sm" style="background:var(--acGlow);color:var(--ac);font-weight:800;font-size:12px">买</div>
+        <div class="grow"><b style="font-size:14.5px">${NM(sym)} <span class="dim" style="font-weight:500">${sym}</span></b>
+        <div class="dim" style="font-size:11.5px;margin-top:2px">${BUILDNOTE[sym]||U[sym][3]}</div></div>
+        <div style="text-align:right"><div class="num" style="font-weight:800">${money(amt)}</div><div class="dim" style="font-size:10.5px">${w}% 仓位</div></div></div>`;
+      feed.appendChild(el);$('app').scrollTop=1e6;i++;setTimeout(next,560);
+    }else{
+      copyAgent(S.pick,S.amt);firstPend(S.pick);save();
+      const cashLeft=S.copies[S.pick].alloc-agentEquity(S.pick)-agentPnl(S.pick);
+      $('buildDone').innerHTML=`<div class="card glow" style="animation:popIn .4s both">
+        <div style="font-size:16px;font-weight:800">✦ 「${a.name}」已上岗</div>
+        <div class="dim" style="font-size:12.5px;margin:6px 0 2px">${steps.length} 笔限价单全部成交，留了 ${money(S.cash)} 现金等机会。从现在起它替你盯 <b style="color:var(--tx)">6 个市场时区</b>，第一张拟单已经在等你签字。</div>
+        <button class="btn" style="margin-top:12px" onclick="S.phase='app';S.tab='today';save();render();setTimeout(fireAlertNow,14000)">进入我的账户 ›</button></div>`;
+      $('app').scrollTop=1e6;save();
+    }
+  },1400);
+}
+// 每个交易员的第一张拟单
+const FIRSTPEND={
+ ax:{side:'买入',sym:'MU',pct:4.2,conf:66,head:'美光被财报吓崩了，但 HBM 的事实没变',
+   data:'MU 昨晚 -8.4%：Q4 毛利率指引口径转保守。但 HBM4 产能 2027 年前已被英伟达/博通预订一空，供需没变。',
+   logic:'指引措辞保守 ≠ 需求转弱。市场把会计口径当成了周期见顶，这类错杀历史上 20 日内修复概率 71%。',
+   risk:'如果本周 DRAM 现货价继续走弱，则判断错误 → 已预设 -6% 止损，最多亏这单金额的 6%。'},
+ dv:{side:'买入',sym:'O',pct:3.5,conf:71,head:'利率要下来了，月度派息的房东值得多拿一点',
+   data:'O 股息率回到 5.8%，高于 5 年均值 1 个标准差；9 月降息概率已升至 78%。',
+   logic:'REITs 的融资成本随利率下行直接改善，股息率均值回归通常先于股价。',
+   risk:'如果 CPI 反弹导致降息推迟，修复会晚 1-2 个季度——但 5.8% 的股息在，等得起。'},
+ mc:{side:'买入',sym:'GLD',pct:3.0,conf:63,head:'通胀比预想的黏，黄金权重该到上限了',
+   data:'核心 CPI 连续 3 个月环比 0.3%+，央行购金连续 14 个月净增；实际利率进入下行通道。',
+   logic:'四象限模型读数从「增长主导」移向「滞胀边缘」，按模型黄金应从 18% 提到 21%。',
+   risk:'如果周三 CPI 大幅低于预期，这次加仓会小亏——偏离度在再平衡带宽内，风险可控。'},
+ gr:{side:'买入',sym:'TSLA',pct:2.4,conf:78,head:'网格第 42 格触发：特斯拉回到布林下轨',
+   data:'TSLA 今日 -1.9% 触及网格买入价 $321.8，90 日波动率 48%，仍在网格适用区间。',
+   logic:'纯规则单：跌到格子就买、涨 1.2% 就卖。过去 41 格成交，38 格盈利。',
+   risk:'如果单边跌破网格下界（-15%），策略自动停格止损——这是网格的固定代价。'},
+ ev:{side:'买入',sym:'TSM',pct:5.0,conf:61,head:'台积电财报前 9 天，CoWoS 提价还没被定价',
+   data:'7/16 财报。6 月营收 +31% 已预热，渠道调研显示 CoWoS 报价上调 8-12% 未进一致预期。',
+   logic:'事件驱动标准局：预期差存在 + 日历确定 + 财报后 24h 内了结，不恋战。',
+   risk:'如果财报电话会下修毛利率，可能 -5%——仓位顶格 5%，最多亏这单金额的 5% 左右。'},
+ bt:{side:'买入',sym:'SOL',pct:4.8,conf:58,head:'SOL ETF 获批概率 90%，资金流刚转正',
+   data:'彭博分析师将 SOL 现货 ETF 获批概率上调至 90%；链上大额转账连续 5 日净流入。',
+   logic:'复制 BTC/ETH ETF 获批前 30 天的资金流剧本，历史两次都有 20%+ 的事件行情。',
+   risk:'把握度只有 58%——加密事件单本来就是高赔率低胜率，破 20 日线无条件砍。'},
+ cn:{side:'买入',sym:'PDD',pct:3.6,conf:60,head:'Temu 订单回来了，高盛也转多了',
+   data:'关税落地后 Temu 美国订单量恢复至 4 月水平；高盛今晨上调至买入，目标价 $165。',
+   logic:'基本面拐点 + 卖方转向的共振窗口，是中概修复行情里胜率最高的形态。',
+   risk:'注意：我最近 3 个月 -5.8%，你有权对我的判断打折——所以这单只拟了 3.6% 仓位。'},
+ ct:{side:'买入',sym:'MU',pct:3.2,conf:64,head:'恐慌读数 17，市场在美光上吓过头了',
+   data:'MU 单日 -8.4%，期权 Put/Call 比冲到 2.1，恐慌贪婪指数 17（极度恐慌）。',
+   logic:'逆向纪律：读数 <20 分批买，这是第 1/4 笔。买在别人恐惧时，但只用四分之一子弹。',
+   risk:'逆向单平均要扛 2-3 周浮亏。如果读数跌破 10，我会再拟第 2/4 笔而不是止损。'},
+};
+function firstPend(id){const t=FIRSTPEND[id];if(!t)return;
+  mkPend({agent:id,side:t.side,sym:t.sym,amt:Math.round(S.amt*t.pct/100),pct:t.pct,conf:t.conf,head:t.head,why:{data:t.data,logic:t.logic,risk:t.risk},ts:'09:32'});}
+
+/* ================= 今日（决策收件箱 + Cortex 式日报）================= */
+function orderCard(o,done){
+  const a=AG(o.agent);
+  return `<div class="order-card ${done?'done':''}" id="oc-${o.id}">
+    <div class="oc-head"><div class="avatar sm">${a.emoji}</div>
+      <div class="grow" style="font-size:11.5px;color:var(--tx3)"><b style="color:var(--tx2)">${a.name}</b> · ${o.ts||'刚刚'}拟好</div>
+      ${done?`<span class="tag ${o.st==='rej'?'gray':'ac'}">${o.st==='done'?'✓ 已执行':o.st==='auto'?'⚙️ 按授权自动执行':'已拒绝'}</span>`
+            :`<span class="tag ac">等你签字</span>`}</div>
+    <div class="oc-action">${o.head}</div>
+    <div style="font-size:13.5px;color:var(--tx2);margin-top:5px">${o.side==='买入'?'🟢 买入':'🔴 卖出'} <b style="color:var(--tx)">${NM(o.sym)} ${o.sym}</b> · <b class="num" style="color:var(--tx)">${money(o.amt)}</b>（约 ${o.pct}% 仓位）</div>
+    <div class="oc-conf"><div class="row between" style="font-size:11px;color:var(--tx3);margin-bottom:5px"><span>它的信心 <span style="opacity:.7">（信心 ≠ 一定赚，事后会对账）</span></span><b class="num" style="color:var(--ac)">${o.conf}%</b></div>
+      <div class="bar-track"><div class="bar-fill" style="width:${o.conf}%"></div></div></div>
+    <div style="font-size:12px;color:var(--bl);cursor:pointer;font-weight:600" onclick="document.getElementById('evi-${o.id}').classList.toggle('open')">▾ 它为什么这么想（依据 3 条）</div>
+    <div class="evi" id="evi-${o.id}">
+      <div class="e-row"><span class="e-k">数据</span><span>${o.why.data}</span></div>
+      <div class="e-row"><span class="e-k">推理</span><span>${o.why.logic}</span></div>
+      <div class="e-row"><span class="e-k">如果错</span><span>${o.why.risk}</span></div></div>
+    ${done?'':`<div class="oc-btns"><button class="btn" style="flex:1.6" onclick="signPend('${o.id}')">✓ 签字执行</button>
+      <button class="btn ghost" style="flex:1" onclick="rejPend('${o.id}')">这次不了</button></div>
+    <div class="dim" style="font-size:10.5px;margin-top:9px;text-align:center">有效至今日收盘 · 签字瞬间按最新价复核，偏差超 1% 会作废重拟</div>`}
+  </div>`;
+}
+function attribution(){ // 收益归因：与顶部今日盈亏同口径（当日买入按 现价-成本），保证 tie-out
+  const rows=Object.entries(S.pos).map(([s,p])=>({s,c:p.d0?(PX(s)-p.cost)*p.qty:p.qty*PX(s)*(CH(s)/100)/(1+CH(s)/100)})).sort((a,b)=>b.c-a.c);
+  if(!rows.length)return '';
+  const top=rows[0],bot=rows[rows.length-1];
+  if(Math.abs(top.c)<1&&Math.abs(bot.c)<1)return '你今天刚上车，成本就是现价，账从明天开始一天一天算给你看。';
+  return `今天主要是 <b>${NM(top.s)}</b> 在给你赚钱（<b class="up num">+${money(Math.max(top.c,0))}</b>）${bot.c<0?`，<b>${NM(bot.s)}</b> 在拖后腿（<b class="dn num">−${money(Math.abs(bot.c))}</b>）`:''}。`;
+}
+function movers(){
+  const rows=Object.keys(S.pos).map(s=>({s,ch:CH(s)})).sort((a,b)=>Math.abs(b.ch)-Math.abs(a.ch)).slice(0,2);
+  return rows.map(({s,ch})=>`<div style="margin-top:6px"><b class="${cls(ch)}">${NM(s)} ${pctS(ch)}</b> — ${WHY[s]||'跟随板块波动，无个股新闻'}</div>`).join('');
+}
+V.today=()=>{
+  const tv=totalVal(),dp=dayPnl(),tp=totPnl();
+  const doneToday=S.hist.filter(h=>h.st!=='auto'&&h.ts!=='上周').slice(0,4); // 自动执行的只在 autoLog 与战绩页，避免同一动作列两遍
+  return `<div class="page">
+  <div class="asset-hero">
+    <div class="row between"><span class="label">总资产 · ${S.mode==='paper'?'模拟盘':'实盘'}</span>
+      <span class="tag gray">🔥 一起干活第 ${S.streak} 天</span></div>
+    <div class="amt num" id="heroAmt">${money(tv,2)}</div>
+    <div class="chg num ${cls(dp)}">${pm(dp,2)}（${pctS(dp/tv*100,2)}）今日 <span class="dim" style="font-weight:500">· 跟单第 1 天，净值从今天开始记</span></div>
+  </div>
+  <div class="sec-title">☀️ 今日日报 <span class="dim" style="font-weight:500">8:00 · 只讲和你有关的</span></div>
+  <div class="card digest">
+    <div style="font-size:15px;font-weight:800;padding-bottom:10px;border-bottom:1px solid var(--line)">一句话：非农降温 → 降息预期升温，<span class="${cls(dayPnl())}">对你的持仓整体${dayPnl()>=0?'偏顺风':'有逆风'}</span>。</div>
+    <div class="dg-sec"><div class="dg-ico">🌐</div><div><div class="dg-t">大盘背景</div><div class="dg-b">${BACKDROP}</div></div></div>
+    <div class="dg-sec"><div class="dg-ico">🧾</div><div><div class="dg-t">你的钱怎么了</div><div class="dg-b">${attribution()}</div></div></div>
+    <div class="dg-sec"><div class="dg-ico">📌</div><div><div class="dg-t">异动持仓</div><div class="dg-b" style="font-size:12.5px">${movers()}</div></div></div>
+  </div>
+  <div class="sec-title">✍️ 需要你的决定 ${S.pend.length?`<span class="tag dn">${S.pend.length} 件</span>`:''}</div>
+  ${S.pend.length?S.pend.map(o=>orderCard(o)).join(''):
+    `<div class="card" style="text-align:center;padding:26px 16px">
+      <div style="font-size:26px">🌙</div>
+      <div style="font-size:14.5px;font-weight:700;margin-top:8px">没有需要你决定的事了</div>
+      <div class="dim" style="font-size:12px;margin-top:5px">它还在盯着 6 个市场时区 · 有事第一时间拟单叫你</div>
+      ${S.dayClosed?'<div class="tag ac" style="margin-top:12px">✓ 今日已收工 · 明早 8:00 日报见</div>'
+        :'<button class="btn sm ghost" style="margin-top:12px" onclick="S.dayClosed=true;S.streak+=1;save();render();toast(\'✓ 收工！今天你只花了 3 分钟\')">收工 · 交给它了</button>'}
+    </div>`}
+  ${S.autoLog.length?`<div class="sec-title">🤖 它自动处理的 <span class="more" onclick="autoSheet()">全部 ›</span></div>
+    <div class="card">${S.autoLog.slice(0,3).map(l=>`<div class="li" style="cursor:default"><span>${l.ico}</span><div class="grow"><div class="t" style="font-size:13px">${l.t}</div><div class="s">${l.s}</div></div><span class="dim" style="font-size:11px">${l.ts}</span></div>`).join('')}</div>`:''}
+  ${doneToday.length?`<div class="sec-title">🗂 今天已处理</div>${doneToday.map(o=>orderCard(o,true)).join('')}`:''}
+  </div>`;
+};
+function autoSheet(){openSheet(`<h2 style="margin-bottom:12px">它自动处理的事</h2>
+  ${S.autoLog.map(l=>`<div class="li" style="cursor:default"><span style="font-size:18px">${l.ico}</span><div class="grow"><div class="t">${l.t}</div><div class="s">${l.s}</div></div><span class="dim" style="font-size:11px">${l.ts}</span></div>`).join('')||'<div class="dim">还没有 · 试用期它只出方案不动手</div>'}
+  <div class="dim" style="font-size:11.5px;margin-top:14px">在「我的 → 授权管理」里可以调整它能自动做什么。</div>`)}
+/* ================= 发现：AI 交易员市场（eToro Copy Trading 规格）================= */
+let mktSort='hot',mktTag='全部';
+const AGSEED={ax:11,dv:22,ev:33,bt:44,cn:55,mc:66,gr:77,ct:88};
+// 曲线由 monthly 插值生成：终点=近12月累计收益，形状含真实回撤段，与柱状图/回撤完全一致
+function curveFromMonthly(m,seed){const r=mulberry(seed);const mv=[100];let v=100;
+  m.forEach(x=>{v*=1+x/100;mv.push(v)});
+  const out=[];for(let i=0;i<40;i++){const t=i/39*12,k=Math.min(Math.floor(t),11),f=t-k;
+    const base=mv[k]*Math.pow(mv[k+1]/mv[k],f);out.push(base*(1+(i===0||i===39?0:(r()-0.5)*0.013)));}
+  return out;}
+const agCurve=a=>curveFromMonthly(a.monthly,AGSEED[a.id]);
+const spyCurve=()=>curveFromMonthly(SPY12,7);
+const AXIS12='<div class="row between dim" style="font-size:10px;margin-top:5px;padding-right:46px"><span>25/08</span><span>26/01</span><span>26/07</span></div>';
+V.market=()=>{
+  let list=[...AGENTS];
+  if(mktTag!=='全部')list=list.filter(a=>a.tags.some(t=>t.includes(mktTag)));
+  if(mktSort==='ytd')list.sort((a,b)=>b.ytd-a.ytd);
+  if(mktSort==='dd')list.sort((a,b)=>b.dd-a.dd);
+  if(mktSort==='win')list.sort((a,b)=>b.win-a.win);
+  if(mktSort==='hot')list.sort((a,b)=>b.fans-a.fans);
+  return `<div class="page">
+  <div class="row between" style="padding:8px 2px 2px"><h1>发现</h1><span class="dim" style="font-size:11.5px">${AGENTS.length} 位在营业 · 战绩全公开</span></div>
+  <div class="sec-title" style="margin-top:12px">排序</div>
+  <div class="chips">${[['hot','🔥 最多人跟'],['ytd','近12月收益'],['dd','回撤最小'],['win','胜率']].map(([k,n])=>
+    `<div class="chip ${mktSort===k?'on':''}" onclick="mktSort='${k}';render()">${n}</div>`).join('')}</div>
+  <div class="sec-title">策略风格</div>
+  <div class="chips scroll">${['全部','AI 算力','红利','事件','加密','中概','轮动','网格','逆向'].map(t=>
+    `<div class="chip ${mktTag===t?'on':''}" onclick="mktTag='${t}';render()">${t}</div>`).join('')}</div>
+  <div style="height:14px"></div>
+  ${list.map(a=>{const copied=!!S.copies[a.id];
+    return `<div class="ag-card" onclick="agentSheet('${a.id}')">
+    <div class="row"><div class="avatar">${a.emoji}</div>
+      <div class="grow"><div class="row" style="gap:7px"><b style="font-size:15.5px">${a.name}</b>${copied?'<span class="tag ac">跟单中</span>':''}</div>
+        <div style="margin-top:3px">${a.tags.map(t=>`<span class="tag gray">${t}</span>`).join(' ')}
+        <span class="dim" style="font-size:10.5px;margin-left:4px">${a.fans.toLocaleString()} 人跟单</span></div></div>
+      <div style="text-align:right"><div class="num ${cls(a.ytd)}" style="font-size:18px;font-weight:800">${pctS(a.ytd)}</div>
+        ${svgSpark(agCurve(a),a.ytd>=0?'var(--up)':'var(--dn)')}</div></div>
+    <div class="ag-stats">
+      <div><div class="v num dn">${a.dd}%</div><div class="k">最深亏过</div></div>
+      <div><div class="v num">${a.win}%</div><div class="k">拟单胜率</div></div>
+      <div><div class="v">${riskPips(a.risk)}</div><div class="k">风险 ${a.risk}/10</div></div>
+      <div><div class="v num">${a.months} 月</div><div class="k">运行时长</div></div></div>
+    </div>`;}).join('')}
+  <div class="dim" style="font-size:11px;text-align:center;padding:8px">收益为近 12 个月模拟运行数据 · 跟单人数为内测数据 · 过往表现不代表未来</div>
+  </div>`;
+};
+/* ---- 交易员详情（可从任何页面唤起）---- */
+function agentSheet(id){
+  const a=AG(id),copied=!!S.copies[id];
+  openSheet(`
+  <div class="row"><div class="avatar lg">${a.emoji}</div>
+    <div class="grow"><h2>${a.name}</h2><div style="margin-top:4px">${a.tags.map(t=>`<span class="tag gray">${t}</span>`).join(' ')}
+      <span class="dim" style="font-size:11px">· 运行 ${a.months} 个月 · ${a.fans.toLocaleString()} 人跟单（内测）</span></div></div>
+    <div style="text-align:right"><div class="num ${cls(a.ytd)}" style="font-size:22px;font-weight:800">${pctS(a.ytd)}</div><div class="dim" style="font-size:10.5px">近 12 个月</div></div></div>
+  <div class="card" style="margin-top:14px">
+    ${svgLine([{d:spyCurve(),c:'#5d6b80',dash:1,lab:'标普500'},{d:agCurve(a),c:a.ytd>=0?'#38d9be':'#ff7d92',fill:1,lab:a.name}],354,110)}
+    ${AXIS12}
+    <div class="chart-legend"><span><i style="background:${a.ytd>=0?'var(--up)':'var(--dn)'}"></i>${a.name}</span><span><i style="background:#5d6b80"></i>标普500（基准，同期 ${pctS(SPYYTD)}）</span></div></div>
+  <div class="card"><div class="kpis">
+    <div><div class="v num dn">${a.dd}%</div><div class="k">最大回撤</div></div>
+    <div><div class="v num">${a.win}%</div><div class="k">拟单胜率</div></div>
+    <div><div class="v num">${a.pf}</div><div class="k">盈亏比</div></div>
+    <div><div class="v">${a.risk}/10</div><div class="k">风险等级</div></div></div>
+    <div class="dim" style="font-size:10.5px;margin-top:8px;text-align:center">回撤按月净值口径（日内可能更深）· 胜率含被拒单的虚拟结算 · 全部为模拟运行数据</div></div>
+  <div class="sec-title">它是怎么干活的</div>
+  <div class="card"><div style="font-size:13.5px;line-height:1.7">${a.bio}</div>
+    <div class="divider"></div>
+    ${a.rules.map(r=>`<div style="font-size:12.5px;color:var(--tx2);margin-top:6px">🧾 ${r}</div>`).join('')}
+    <div style="font-size:12.5px;color:var(--tx2);margin-top:6px">⏱ 平均持仓周期：${a.hold}</div></div>
+  <div class="sec-title">近 12 个月 · 每月收益</div>
+  <div class="card">${svgBars(a.monthly)}
+    <div class="row between dim" style="font-size:10px;margin-top:6px"><span>25/08</span><span>26/01</span><span>26/07</span></div>
+    <div class="divider"></div>
+    <div style="font-size:12.5px;color:var(--tx2)">😐 <b style="color:var(--tx)">它自己说的缺点：</b>${a.confess}</div></div>
+  <div class="sec-title">当前模型组合</div>
+  <div class="card">${a.port.map(([s,w])=>`<div class="li" style="cursor:default"><div class="grow"><div class="t">${NM(s)} <span class="dim" style="font-weight:400">${s}</span></div></div>
+      <div style="width:110px"><div class="bar-track"><div class="bar-fill" style="width:${w*3.5}%"></div></div></div>
+      <b class="num" style="width:38px;text-align:right">${w}%</b></div>`).join('')}
+    <div class="li" style="cursor:default"><div class="grow"><div class="t dim">现金</div></div><b class="num dim" style="width:38px;text-align:right">${100-a.port.reduce((t,[,w])=>t+w,0)}%</b></div></div>
+  <div class="sec-title">最近的交易 · 逐笔可查</div>
+  <div class="card">${a.trades.map(([d,sd,s,note,r])=>`<div class="li" style="cursor:default">
+    <span class="tag ${sd==='买'?'ac':'dn'}">${sd}</span>
+    <div class="grow"><div class="t" style="font-size:13px">${NM(s)} <span class="dim" style="font-weight:400">${s}</span></div><div class="s">${note}</div></div>
+    <div style="text-align:right"><div class="num ${cls(r)}" style="font-size:12.5px;font-weight:700">${r===0?'进行中':pctS(r)}</div><div class="dim" style="font-size:10px">${d}</div></div></div>`).join('')}</div>
+  ${copied?`<div class="row" style="gap:9px;margin-top:14px">
+      <button class="btn" onclick="copyFlow('${id}')">追加资金</button>
+      <button class="btn warn" onclick="fireAgent('${id}')">解雇它</button></div>
+    <div class="dim" style="font-size:11px;text-align:center;margin-top:10px">解雇 = 清空它管理的持仓换回现金 · 随时可以</div>`
+   :`<button class="btn" style="margin-top:14px" onclick="copyFlow('${id}')">跟单「${a.name}」</button>
+    <div class="dim" style="font-size:11px;text-align:center;margin-top:10px">先用模拟资金 · 每笔操作先拟单给你签字 · 随时解约</div>`}
+  `);
+}
+/* ---- 跟单出资流 ---- */
+let cfAmt=30000;
+function copyFlow(id){
+  const a=AG(id);cfAmt=Math.min(30000,Math.floor(S.cash/1000)*1000);
+  if(S.cash<5000){toast('可用现金不足 $5,000 · 先解约一部分');return;}
+  if(!S.copies[id]&&copiedIds().length>=2&&!S.pro){proSheet('3 位以上组队是 Pro 功能','免费版可同时跟 2 位做基本分散。Pro 最多 5 位 + 组合对冲报告。');return;}
+  openSheet(`<h2>${S.copies[id]?'追加资金给':'跟单'}「${a.name}」</h2>
+  <div class="dim" style="font-size:12.5px;margin:6px 0 14px">可用现金 <b class="num" style="color:var(--tx)">${money(S.cash)}</b> · 按它的模型组合立即建仓</div>
+  <div class="row" style="gap:8px" id="cfChips">${[10000,30000,50000].map(v=>
+    `<div class="chip ${cfAmt===v?'on':''}" style="flex:1;justify-content:center;padding:13px;${v>S.cash?'opacity:.3;pointer-events:none':''}" onclick="if(${v}<=S.cash){cfAmt=${v};copyFlow('${id}')}">${money(v)}</div>`).join('')}</div>
+  <div class="card" style="margin-top:14px"><div style="font-size:12.5px;color:var(--tx2);line-height:1.8">
+    🧾 试用期权限：<b style="color:var(--tx)">只出方案，你签字才执行</b><br>
+    🛑 跟单止损线：组合回撤触及 <b style="color:var(--tx)">-20%</b> 立即冻结新开仓并预警你，去留你定<br>
+    ↩️ 随时解雇，持仓换回现金，无违约金</div></div>
+  <button class="btn" style="margin-top:6px" onclick="doCopy('${id}')">确认 · ${money(cfAmt)} 交给它</button>`);
+}
+function doCopy(id){
+  const a=AG(id);const isNew=!S.copies[id];
+  if(isNew){copyAgent(id,cfAmt);
+    S.autoLog.unshift({ico:'📥',t:`「${a.name}」完成建仓`,s:`${a.port.length} 笔限价单全部成交 · 逐笔回执可查`,ts:'刚刚'});
+    if(FIRSTPEND[id]&&!S.pend.some(p=>p.agent===id)&&!S.hist.some(p=>p.agent===id)){S.amt=cfAmt;firstPend(id);}
+  }else{S.copies[id].alloc+=cfAmt;
+    a.port.forEach(([sym,w])=>buy(sym,cfAmt*w/100,id));
+    S.autoLog.unshift({ico:'➕',t:`「${a.name}」收到追加 ${money(cfAmt)}`,s:'已按模型权重等比扩仓',ts:'刚刚'});}
+  save();closeSheet();toast(isNew?`✓ 已跟单「${a.name}」· 第一张拟单在路上`:'✓ 已追加');render();
+}
+function fireAgent(id){
+  const a=AG(id);
+  openSheet(`<h2>解雇「${a.name}」？</h2>
+  <div class="card" style="margin-top:14px"><div style="font-size:13px;line-height:1.8;color:var(--tx2)">
+    它管理的 <b style="color:var(--tx)" class="num">${money(agentEquity(id))}</b> 持仓将按市价卖出换回现金。<br>
+    任期战绩：<b class="num ${cls(agentPnl(id))}">${pm(agentPnl(id))}</b> · 这段记录会保留在你的战绩页。</div></div>
+  <div class="row" style="gap:9px;margin-top:8px">
+    <button class="btn ghost" onclick="closeSheet()">再想想</button>
+    <button class="btn warn" onclick="doFire('${id}')">确认解雇</button></div>`);
+}
+function doFire(id){
+  const a=AG(id);
+  Object.entries(S.pos).filter(([s,p])=>p.agent===id).forEach(([s,p])=>{S.cash+=p.qty*PX(s);delete S.pos[s];});
+  delete S.copies[id];S.pend=S.pend.filter(p=>p.agent!==id);
+  S.autoLog.unshift({ico:'👋',t:`已与「${a.name}」解约`,s:'持仓已清算为现金 · 战绩留档',ts:'刚刚'});
+  save();closeSheet();toast('已解约 · 现金已回到账户');render();
+}
+/* ================= 问 AI（同花顺问财式：白话进，结构化出）================= */
+const CHIPS0=['帮我找被错杀的 AI 芯片股','美光还能拿吗','我现在最大的风险是什么','把我的组合调稳一点','降息买什么','对比一下算力引擎和事件猎手'];
+V.chat=()=>{
+  const greet=`<div class="msg ai"><div class="bub">我在。你的话我会翻成筛选条件、诊断报告或者一张拟单——白话问就行。</div>
+    <div class="src">试试下面这些 ↓</div></div>
+    <div style="padding:0 4px 8px" class="chips">${CHIPS0.map(c=>`<div class="chip" onclick="chatAsk('${c}')">${c}</div>`).join('')}</div>`;
+  return `<div class="chat-page">
+    <div class="row" style="padding:6px 18px 10px;border-bottom:1px solid var(--line)">
+      <div class="avatar sm" style="background:var(--acGlow)">✦</div>
+      <div class="grow"><b style="font-size:14.5px">问 AI</b> <span class="dim" style="font-size:11px">· 接入行情/财报/链上数据（演示语料）</span></div>
+      ${S.pro?'<span class="tag gold">PRO</span>':`<span class="dim num" style="font-size:11px">今日剩 ${S.quota} 句</span>`}</div>
+    <div class="chat-log" id="clog">${S.chat.length?S.chat.map(m=>
+      m.w==='me'?`<div class="msg me"><div class="bub">${m.h}</div></div>`
+      :`<div class="msg ai"><div class="bub">${m.h}</div>${m.src?`<div class="src">${m.src}</div>`:''}</div>`).join(''):greet}
+    <div id="ctyping"></div></div>
+    <div class="chat-input-wrap" style="margin-bottom:86px">
+      <div class="chat-input"><input id="cin" placeholder="白话问：某只票、找股票、调组合…" onkeydown="if(event.key==='Enter')sendChat()">
+        <button class="chat-send" onclick="sendChat()">↑</button></div>
+      <div class="quota-note">${S.pro?'Pro · 无限对话':'免费版每天 20 句 · 回答含数据溯源'}</div></div>
+  </div>`;
+};
+const chatScroll=()=>{const l=$('clog');if(l)l.scrollTop=1e6;};
+function chatAsk(q){if(S.tab!=='chat'){S.tab='chat';save();render();}setTimeout(()=>{const i=$('cin');if(i)i.value=q;sendChat();},60);}
+function sendChat(){
+  const i=$('cin');const q=(i&&i.value.trim());if(!q)return;i.value='';
+  if(!S.pro&&S.quota<=0){S.chat.push({w:'me',h:esc(q)},{w:'ai',h:'今天的 20 句免费额度用完啦。<br>开通 <b class="gold">Pro（¥38/月）</b>解锁无限对话 + 自动执行授权。<br><br><span class="chip on" onclick="proSheet()">看看 Pro</span>',src:''});save();render();return;}
+  if(!S.pro)S.quota--;
+  S.chat.push({w:'me',h:esc(q)});save();render();
+  $('ctyping').innerHTML='<div class="msg ai"><div class="bub"><span class="typing"><i></i><i></i><i></i></span></div></div>';chatScroll();
+  setTimeout(()=>{const r=aiReply(q);S.chat.push({w:'ai',h:r.h,src:r.src||''});save();render();},700);
+}
+function findSym(q){const t=q.toUpperCase();
+  for(const s of Object.keys(U)){if(t.includes(s)||q.includes(U[s][0]))return s;}return null;}
+function findAgents(q){return AGENTS.filter(a=>q.includes(a.name)||q.includes(a.name.slice(0,2)));}
+/* ---- 诊股（三面白话）---- */
+const DIAG={
+ NVDA:['数据中心收入连续 11 季超预期，Blackwell Ultra 供不应求到 2027','站上所有均线，但 RSI 72 短期偏热','机构连续 4 周净买入，散户拥挤度 86 分位（偏挤）'],
+ MU:['HBM4 产能 2027 年前售罄，昨晚跌的是"指引措辞"不是基本面','单日 -8.4% 直接砸到 120 日线，超卖','恐慌盘在出，聪明钱期权在接——Put/Call 比 2.1 是反向信号'],
+ TSM:['6 月营收 +31%，CoWoS 提价 8-12% 还没进一致预期','财报（7/16）前通常有卡位行情','外资连续 3 周回流台股'],
+ TSLA:['中国交付环比 -11%，Robotaxi 故事还没接上盈利','$310-345 箱体震荡 3 个月，方向未选','多空分歧极大，期权 IV 偏贵'],
+ BTC:['ETF 上周净流入 $28 亿创 5 月新高，机构配置逻辑在强化','突破 $118k 前高，上方无套牢盘','链上长期持有者惜售，交易所余额创 6 年新低'],
+ PDD:['Temu 订单恢复至关税前水平，高盛今晨转买入','低位放量两周，右侧刚起步','南向+外资同步回流中概'],
+ BABA:['通义月活破 2 亿，云重回 20% 增速，回购 $250 亿托底','站稳 $115 平台','估值 PE 11 倍，处于 5 年 18% 分位'],
+};
+function diagReply(sym){
+  const [name,px,ch,sec]=U[sym];const d=DIAG[sym];const held=S.pos[sym];
+  const holders=AGENTS.filter(a=>a.port.some(([s])=>s===sym));
+  const facets=d?`<div style="margin-top:8px;font-size:13px;line-height:1.7">
+    <b>基本面</b> ${d[0]}<br><b>技术面</b> ${d[1]}<br><b>资金面</b> ${d[2]}</div>`
+   :`<div style="margin-top:8px;font-size:13px;line-height:1.7"><b>${sec}</b>板块 · 今日${pctS(ch)}。${WHY[sym]||'没有个股级新闻，跟随板块波动。'}</div>`;
+  const pos=held?`<div class="divider"></div><div style="font-size:12.5px">📌 你持有 <b class="num">${money(held.qty*px)}</b>（由「${AG(held.agent).name}」管理，成本 $${held.cost.toFixed(1)}，${(px-held.cost)>=0?'浮盈':'浮亏'} <b class="num ${cls(px-held.cost)}">${pctS((px/held.cost-1)*100)}</b>）</div>`:'';
+  const stance=holders.length?`<div style="font-size:12px;color:var(--tx2);margin-top:7px">持有它的交易员：${holders.map(a=>`<span class="chip" style="padding:3px 9px;font-size:11px" onclick="agentSheet('${a.id}')">${a.emoji} ${a.name}</span>`).join(' ')}</div>`:'';
+  return {h:`<b style="font-size:15px">${name} ${sym}</b> <span class="num ${cls(ch)}" style="font-weight:700">$${px.toLocaleString()} ${pctS(ch)}</span>${facets}${pos}${stance}
+    <div style="margin-top:10px"><span class="chip on" onclick="askOrder('${sym}')">让我的交易员评估这只票 →</span></div>`,
+   src:'来源：财报数据 · 交易所行情 · 链上/资金流（演示语料）'};
+}
+function askOrder(sym){
+  const aid=copiedIds()[0];if(!aid){toast('先去「发现」跟单一位交易员');return;}
+  const a=AG(aid);const amt=Math.min(Math.round(totalVal()*0.03),Math.floor(S.cash*0.8));
+  if(amt<500){toast('可用现金不足');return;}
+  const wasAuto=mkPend({agent:aid,side:'买入',sym,amt,pct:+(amt/totalVal()*100).toFixed(1),conf:55+Math.floor((AGSEED[aid]%3)*4),
+    head:`你在对话里问到 ${NM(sym)}，我评估后拟了一张试探单`,
+    why:{data:`${NM(sym)} 现价 $${PX(sym).toLocaleString()}，今日 ${pctS(CH(sym))}。${WHY[sym]||U[sym][3]+'板块内相对强度中上。'}`,
+      logic:`符合我「${a.tags[0]}」框架的次级仓位标准，先用 ${(amt/totalVal()*100).toFixed(1)}% 仓位试探，站稳再谈加仓。`,
+      risk:'这是你主动提出的标的，不在我的核心模型里——所以仓位压到最小档，跌 8% 我会提醒你重新评估。'},ts:'刚刚'});
+  save();toast(wasAuto?'⚙️ 已按授权自动执行 · 战绩页可回查':'✓ 已拟单 · 去「今日」签字');render();
+}
+/* ---- 意图库 ---- */
+const INTENTS=[
+ {re:/(风险|危险|集中|会不会爆)/,fn:()=>{
+   const secs={};Object.entries(S.pos).forEach(([s,p])=>{const k=U[s][3].includes('AI')||U[s][3].includes('芯片')||U[s][3].includes('数据中心')?'AI 算力':U[s][3];secs[k]=(secs[k]||0)+p.qty*PX(s);});
+   const tv=posVal()||1;const top=Object.entries(secs).sort((a,b)=>b[1]-a[1])[0];
+   if(!top)return{h:'你现在全是现金，最大的风险是踏空。去「发现」挑个交易员吧。'};
+   const pc=Math.round(top[1]/tv*100);
+   const hit=(pc*0.2*posVal()/totalVal()).toFixed(0); // 现金是缓冲，按总资产折算
+   return {h:`看了一下，你最大的风险是<b>集中度</b>：持仓里 <b class="gold">${pc}%</b> 其实押在「${top[0]}」这一个赌注上。<br><br>如果这个板块回调 20%，算上现金缓冲，你的总资产大约会掉 <b class="dn num">${hit}%</b>。<br><br><span class="chip on" onclick="chatAsk('把我的组合调稳一点')">帮我对冲一下 →</span>`,src:'基于你的实时持仓计算'};}},
+ {re:/(调稳|稳一点|降低风险|对冲|受不了|太刺激)/,fn:()=>{
+   const rows=Object.entries(S.pos).sort((a,b)=>b[1].qty*PX(b[0])-a[1].qty*PX(a[0]));
+   if(!rows.length)return{h:'你还没有持仓，先去「发现」跟单一位交易员。'};
+   const [sym,p]=rows[0];const amt=Math.round(p.qty*PX(sym)/3);const aid=p.agent||copiedIds()[0];
+   const share=Math.round(p.qty*PX(sym)/totalVal()*100);
+   const wasAuto=mkPend({agent:aid,side:'卖出',sym,amt,pct:+(amt/totalVal()*100).toFixed(1),conf:72,
+     head:'按你的要求：把组合波动降一档',
+     why:{data:`${NM(sym)} 是你最大的单一持仓，占组合 ${share}%（${money(p.qty*PX(sym))}），是最大的波动来源。`,
+       logic:`卖出 1/3 换成现金，组合预期回撤从高档降一档，收益弹性会同步下降——这是你自己要的平衡。`,
+       risk:`如果 ${NM(sym)} 继续涨，这 1/3 会踏空。想清楚：降波动的代价永远是少赚。`},ts:'刚刚'});
+   save();render();
+   return wasAuto
+     ?{h:`明白。已让「${AG(aid).name}」<b>卖出 1/3 的 ${NM(sym)}</b>（${money(amt)}）换成现金——你开了限额内自动授权，这单已直接执行，留痕可查。<br><br><span class="chip on" onclick="go('today')">看执行记录 →</span>`,src:'按你的授权自动执行 · 战绩页可回查'}
+     :{h:`明白。已让「${AG(aid).name}」拟了一张单：<b>卖出 1/3 的 ${NM(sym)}</b>（${money(amt)}）换成现金，组合波动立降一档。<br><br>单子已放进「今日 → 需要你的决定」，看过依据再签字。<br><br><span class="chip on" onclick="go('today')">去签字 →</span>`,src:'已生成拟单 · 未经你签字不会执行'};}},
+ {re:/(今天|现在).*(做什么|干什么|该干|要我)|做什么/,fn:()=>
+   ({h:S.pend.length?`今天有 <b class="gold">${S.pend.length} 张拟单</b>等你签字，看完依据签或拒，1 分钟的事。其余的我盯着。<br><br><span class="chip on" onclick="go('today')">去处理 →</span>`
+     :'今天没有需要你决定的事。日报读过的话，收工即可——有异动我会第一时间推给你。'}),},
+ {re:/(降息|利率|美联储|fed)/i,fn:()=>({h:`9 月降息概率现在是 <b class="up">78%</b>（上周五非农后跳升的）。对你的持仓：<br><br>
+   <b>受益</b>：${S.pos.TLT?'TLT（久期资产，你持有 ✓）':'长债 TLT'}、REITs（O）、黄金<br>
+   <b>中性偏好</b>：成长股估值分母改善<br>
+   <b>小心</b>：如果周三 CPI 反弹，这个概率会被砸回去<br><br><span class="chip on" onclick="chatAsk('降息买什么')">直接给我名单 →</span>`,src:'来源：CME FedWatch（演示语料）'})},
+ {re:/(战绩|靠谱|准吗|信得过|历史|成绩)/,fn:()=>{
+   const done=S.hist.filter(h=>h.st==='done'||h.st==='auto').length,rej=S.hist.filter(h=>h.st==='rej').length;
+   const aid=copiedIds()[0];const a=aid?AG(aid):null;
+   return {h:`${a?`「${a.name}」近 12 个月 <b class="num ${cls(a.ytd)}">${pctS(a.ytd)}</b>，拟单胜率 ${a.win}%，最大回撤 ${a.dd}%——包括亏损月份，一个没藏。<br><br>`:''}你俩的合作记录：你签了 <b class="num">${done}</b> 张、拒了 <b class="num">${rej}</b> 张。每张单结算后都会回头对账，谁对谁错记在「我的 → 战绩与结算」。${a?`<br><br><span class="chip on" onclick="agentSheet('${a.id}')">看它的完整档案 →</span>`:''}`,src:'全部记录可回查 · 不可篡改'};}},
+ {re:/(大跌|崩|熔断|跌了怎么办|害怕|慌)/,fn:()=>({h:`先说机制：真跌起来，你的交易员会按写死的纪律行动（比如回撤 15% 强制减半仓），不会装死也不会梭哈抄底。<br><br>你要做的只有一件事：<b>别在恐慌里手动清仓</b>。历史上散户大跌日的手动卖出，70% 发生在最低点附近 3 天内。<br><br>真到那天，我会把「该做的事」拟成单放在你面前，而不是让你自己拍脑袋。`})},
+ {re:/(账单|收费|多少钱|费用|贵不贵|价格)/,fn:()=>({h:`免费版：日报 + 预警 + 每天 20 句对话 + 跟单 2 位交易员。<br><b class="gold">Pro ¥38/月</b>：无限对话、限额内自动执行、最多同时雇 5 位交易员。转实盘后另有 0.8%/年 跟单管理费（Pro 可抵扣）。<br><br>值不值你自己看账单：<span class="chip on" onclick="billSheet()">老用户的月账单样例 →</span>`})},
+ {re:/(授权|自动|放权|不想签字)/,fn:()=>({h:`现在是<b>试用期</b>：它只出方案，你签字才执行。<br><br>觉得它靠谱之后，可以去「我的 → 授权管理」逐级放权：<br>① 只建议（现在）<br>② 单笔 ≤$2,000 自动执行，其余仍找你签<br>③ 规矩内全自动（Pro）<br><br>随时可以收回，收回即刻生效。<br><br><span class="chip on" onclick="authSheet()">调整授权 →</span>`})},
+ {re:/(你是谁|你能|会什么|怎么用)/,fn:()=>({h:`我是你账户里的 AI 分析台。你可以：<br>· 白话选股：「找高股息」「被错杀的芯片股」<br>· 白话诊股：直接打股票名字<br>· 白话调仓：「调稳一点」——我会拟成单给你签<br>· 问宏观：「降息对我什么影响」<br><br>你雇的交易员负责<b>干活</b>，我负责<b>回答</b>——分工不同，数据同源。`})},
+ {re:/(解约|解雇|不想跟|退出跟单|会不会亏)/,fn:()=>({h:`解雇随时可以：去「持仓」点开那位交易员 → 解雇它。<br><br>发生什么：它管理的持仓<b>按市价卖出换回现金</b>，没有违约金；任期战绩留档（不会被删）。<br><br>唯一的成本是买卖价差。如果只是想降风险，先试试「把组合调稳一点」，不用一步解约。<br><br><span class="chip on" onclick="go('port')">去持仓页 →</span>`})},
+ {re:/(实盘|入金|提现|出金|绑定|券商|真钱|富途|老虎|IBKR)/i,fn:()=>({h:`转实盘的路径：绑定券商（富途/老虎/IBKR）→ <b>强制只读 3 天</b>（它只看不动，你核对它的判断）→ 风险测评 → 开通交易权限，额度从小到大。<br><br>三个刹车任何时候有效：一键暂停 / 收回授权 / -20% 止损线。<br><br><span class="chip on" onclick="closeSheet();brokerSheet()">看转实盘流程 →</span>`})},
+ {re:/(止损|止盈|设多少|亏多少卖)/,fn:()=>({h:`你的交易员各自有写死的止损纪律（比如「组合回撤 15% 强制减半仓」「破 20 日线清仓」），拟单里的「如果错」一栏都会写清这单的退出条件。<br><br>你自己的总闸门是<b>跟单止损线 -20%</b>：触及就冻结新开仓并预警你。<br><br>想改个股级别的止损，直接在拟单卡上跟我说，我重新拟。`})},
+ {re:/(加仓|买多少|仓位.*(多少|合适)|多少钱买)/,fn:()=>{
+   const aid=copiedIds()[0];
+   return {h:`我的原则：单笔新想法不超过总资产的 <b>3-5%</b>，看对了再加、看错了不补。你现在现金 <b class="num">${money(S.cash)}</b>。<br><br>想加哪只？直接说票名，${aid?`我让「${AG(aid).name}」评估后拟单给你签`:'先去「发现」跟单一位交易员，它来拟单'}。`};}},
+ {re:/(为什么|怎么).*(跌|涨|绿|红)|大盘.*(怎么|如何)/,fn:()=>({h:`今天的主线：${BACKDROP}<br><br>想看具体某只票的原因，直接打它的名字，我给你拆基本面/技术面/资金面。`,src:'来源：宏观日历 · 行情数据（演示语料）'})},
+ {re:/(定投|每月买|长期投资)/,fn:()=>({h:`定投适合「不想动脑」的部分。老实说：如果你选了「宏观舵手」这类轮动型交易员，它做的事本质上就是带纪律的定投升级版。<br><br>两条路：① 简单——每月固定金额追加给你的交易员；② 更简单——把这件事也授权给它（限额内自动）。`})},
+ {re:/(谢谢|辛苦|牛|厉害|好的|👍)/,fn:()=>({h:'客气。钱的事，认真点好。你的交易员在盯盘，我随时在——有事直接问。'})},
+];
+function aiReply(q){
+  for(const sc of SCREENS){if(sc.re.test(q)){
+    return {h:`把你的话翻译成了筛选条件：<br><span class="dim" style="font-size:12px">「${sc.cond}」</span>
+      <div class="mini-table">${sc.list.map(([s,note])=>`<div class="mt-row">
+        <div class="grow"><b style="font-size:13.5px">${NM(s)}</b> <span class="dim" style="font-size:11px">${s}</span>
+          <div class="dim" style="font-size:11.5px;margin-top:2px">${note}</div></div>
+        <span class="num ${cls(CH(s))}" style="font-size:12.5px;font-weight:700">${pctS(CH(s))}</span>
+        <span class="chip" style="padding:4px 10px;font-size:11px" onclick="chatAsk('${NM(s)}怎么样')">诊断</span></div>`).join('')}</div>
+      共 ${sc.list.length} 只入围。点「诊断」看三面分析，或让你的交易员评估建仓。`,
+     src:'筛选逻辑可回查 · 同花顺问财式白话转条件（演示语料）'};}}
+  const ags=findAgents(q);
+  if(ags.length>=2&&/(对比|比较|谁强|选哪个|哪个好|怎么选|选谁|和.*还是)/.test(q)){const [a,b]=ags;
+    return {h:`<b>${a.name} vs ${b.name}</b>
+      <div class="mini-table">${[['近 12 个月',pctS(a.ytd),pctS(b.ytd)],['最大回撤',a.dd+'%',b.dd+'%'],['拟单胜率',a.win+'%',b.win+'%'],['风险等级',a.risk+'/10',b.risk+'/10']].map(([k,x,y])=>
+        `<div class="mt-row"><span class="dim" style="width:70px;font-size:12px">${k}</span><b class="grow num" style="font-size:13px">${x}</b><b class="num" style="font-size:13px">${y}</b></div>`).join('')}</div>
+      一句话：<b>${a.name}</b>${a.risk>b.risk?'弹性大但颠簸':'更稳但天花板低'}，<b>${b.name}</b>反之。拿不准就都跟一点，互相对冲脾气（免费版可同时跟 2 位）。`,
+     src:'数据来自两位交易员的公开战绩页'};}
+  const sym=findSym(q);
+  if(sym)return diagReply(sym);
+  for(const it of INTENTS){if(it.re.test(q))return it.fn();}
+  return {h:`这个问题我还答不好——与其编一个，不如直说。<br><br>你可以换个问法：<div class="chips" style="margin-top:8px">${CHIPS0.slice(0,3).map(c=>`<div class="chip" onclick="chatAsk('${c}')">${c}</div>`).join('')}</div>`,src:'诚实比全能重要'};
+}
+/* ================= 持仓 ================= */
+V.port=()=>{
+  const tv=totalVal(),tp=totPnl();
+  const rows=Object.entries(S.pos).sort((a,b)=>b[1].qty*PX(b[0])-a[1].qty*PX(a[0]));
+  const ids=copiedIds();let mine=null,exYtd=0;
+  if(ids.length){const tot=ids.reduce((t,id)=>t+S.copies[id].alloc,0)||1;
+    mine=Array.from({length:40},(_,i)=>ids.reduce((s,id)=>s+agCurve(AG(id))[i]*S.copies[id].alloc/tot,0));
+    exYtd=ids.reduce((s,id)=>s+AG(id).ytd*S.copies[id].alloc/tot,0)-SPYYTD;}
+  return `<div class="page">
+  <div class="row between" style="padding:8px 2px 2px"><h1>持仓</h1>
+    <span class="dim" style="font-size:11.5px">${Object.keys(S.pos).length} 只 + 现金</span></div>
+  <div class="card hero" style="margin-top:12px">
+    <div class="dim" style="font-size:11.5px">组合市值 + 现金 · ${S.mode==='paper'?'模拟盘':'实盘'}</div>
+    <div class="num" style="font-size:28px;font-weight:800;margin-top:2px">${money(tv,2)}</div>
+    <div class="num ${cls(tp)}" style="font-size:13px;font-weight:700;margin-top:2px">${pm(tp)}（${pctS(tp/(S.cap0||100000)*100,2)}）</div>
+    <div class="dim" style="font-size:11px;margin-top:8px">📍 你的净值从跟单日（今天）开始记录 · 现在是第 1 天</div></div>
+  ${mine?`<div class="sec-title">📜 它跟单前的历史 <span class="dim" style="font-weight:500">· 不是你的净值</span></div>
+  <div class="card">
+    <div class="row between" style="margin-bottom:8px"><span class="dim" style="font-size:12px">近 12 个月 vs 标普500（${pctS(SPYYTD)}）</span>
+      <b class="num ${cls(exYtd)}" style="font-size:13px">超额 ${pctS(exYtd,1)}</b></div>
+    ${svgLine([{d:spyCurve(),c:'#5d6b80',dash:1,lab:'标普500'},{d:mine,c:exYtd>=0?'#38d9be':'#ff7d92',fill:1,lab:'交易员'}],354,96)}
+    ${AXIS12}
+    <div class="dim" style="font-size:10.5px;margin-top:6px">这是你所跟交易员（按出资加权）的历史表现，与你的账户无关，不代表未来。</div></div>`:''}
+  <div class="sec-title">👥 我的交易员 ${copiedIds().length?'':'<span class="dim" style="font-weight:500">还没雇人</span>'}</div>
+  ${copiedIds().length?copiedIds().map(id=>{const a=AG(id);const eq=agentEquity(id),pnl=agentPnl(id);
+    return `<div class="card" onclick="agentSheet('${id}')" style="cursor:pointer">
+    <div class="row"><div class="avatar">${a.emoji}</div>
+      <div class="grow"><b style="font-size:15px">${a.name}</b>
+        <div class="dim" style="font-size:11.5px;margin-top:2px">管理中 <b class="num" style="color:var(--tx)">${money(eq)}</b> · ${Object.values(S.pos).filter(p=>p.agent===id).length} 只持仓</div></div>
+      <div style="text-align:right"><div class="num ${cls(pnl)}" style="font-size:16px;font-weight:800">${pm(pnl)}</div>
+        <div class="dim" style="font-size:10.5px">任期以来</div></div></div></div>`;}).join('')
+   :`<div class="card" style="text-align:center;padding:24px"><div style="font-size:24px">🪑</div>
+     <div class="dim" style="font-size:13px;margin:8px 0 12px">你的钱正闲着。去市场挑一位战绩公开的 AI 交易员。</div>
+     <button class="btn sm" onclick="go('market')">去发现 ›</button></div>`}
+  <div class="sec-title">📦 逐只持仓</div>
+  <div class="card">
+  ${rows.length?rows.map(([s,p])=>{const v=p.qty*PX(s);const pnl=(PX(s)-p.cost)*p.qty;const a=AG(p.agent);
+    return `<div class="li" onclick="stockSheet('${s}')">
+      <div class="avatar sm" title="${a?a.name:''}">${a?a.emoji:'✋'}</div>
+      <div class="grow"><div class="t">${NM(s)} <span class="dim" style="font-weight:400;font-size:11.5px">${s}</span></div>
+        <div class="s num">${p.qty.toFixed(sym2dec(s))} 股 · 成本 $${p.cost.toFixed(1)}</div></div>
+      <div style="text-align:right"><div class="num" style="font-weight:700;font-size:14px">${money(v)}</div>
+        <div class="num ${cls(pnl)}" style="font-size:11.5px;font-weight:600">${pm(pnl)} · 今日 ${pctS(CH(s))}</div></div></div>`;}).join('')
+   :'<div class="dim" style="text-align:center;padding:12px;font-size:13px">暂无持仓</div>'}
+  <div class="li" style="cursor:default"><div class="avatar sm">💵</div><div class="grow"><div class="t">现金</div><div class="s">等机会 · 也是仓位</div></div>
+    <b class="num" style="font-size:14px">${money(S.cash)}</b></div></div>
+  <div class="dim" style="font-size:11px;text-align:center;padding:6px">头像 = 管理这只票的交易员（✋ = 你手动买的）· 点任意持仓看详情</div>
+  ${S.watch.length?`<div class="sec-title">⭐ 自选 <span class="dim" style="font-weight:500">· 它顺带盯着</span></div>
+  <div class="chips">${S.watch.map(s=>`<div class="chip" onclick="stockSheet('${s}')">${NM(s)} <b class="num ${cls(CH(s))}">${pctS(CH(s))}</b></div>`).join('')}</div>`:''}
+  </div>`;
+};
+const sym2dec=s=>PX(s)>1000?4:1;
+function stockSheet(sym){
+  const p=S.pos[sym];const a=p&&AG(p.agent);const watched=S.watch.includes(sym);
+  openSheet(`<div class="row between"><div><h2>${NM(sym)} <span class="dim" style="font-size:13px;font-weight:400">${sym}</span></h2>
+    <div class="num ${cls(CH(sym))}" style="font-size:15px;font-weight:700;margin-top:3px">$${PX(sym).toLocaleString()} · 今日 ${pctS(CH(sym))}</div></div>
+    <div style="text-align:right"><span class="tag gray">${U[sym][3]}</span><br>
+      <span class="chip ${watched?'on':''}" style="margin-top:8px;padding:5px 12px" onclick="watchToggle('${sym}')">${watched?'★ 已自选':'☆ 加自选'}</span></div></div>
+  <div class="card" style="margin-top:14px;padding:12px 14px 8px">
+    ${svgSpark(genCurve(30,CH(sym)/2600,0.016,sym.charCodeAt(0)*3+sym.length),CH(sym)>=0?'var(--up)':'var(--dn)',322,58)}
+    <div class="dim" style="font-size:10px;text-align:right;margin-top:2px">近 30 日走势（演示数据）</div></div>
+  ${WHY[sym]?`<div class="card" style="margin-top:14px"><div style="font-size:12px;font-weight:800;color:var(--tx3);margin-bottom:5px">今天为什么动</div>
+    <div style="font-size:13px;line-height:1.7">${WHY[sym]}</div></div>`:''}
+  ${p?`<div class="card"><div class="kpis">
+    <div><div class="v num">${money(p.qty*PX(sym))}</div><div class="k">市值</div></div>
+    <div><div class="v num ${cls(PX(sym)-p.cost)}">${pctS((PX(sym)/p.cost-1)*100)}</div><div class="k">浮动盈亏</div></div>
+    <div><div class="v">${a?a.emoji:'✋'}</div><div class="k">${a?a.name:'手动持有'}</div></div></div>
+    ${a?`<div class="divider"></div><div style="font-size:12.5px;color:var(--tx2)">「${a.name}」的态度：${agStance(sym,a)}</div>`:''}</div>`:''}
+  <div class="row" style="gap:9px;margin-top:6px">
+    <button class="btn ghost" onclick="closeSheet();chatAsk('${NM(sym)}怎么样')">🔍 问 AI 诊断</button>
+    <button class="btn ghost" onclick="manualBuy('${sym}')">手动买 $1,000</button>
+    ${p?`<button class="btn warn" onclick="manualSell('${sym}')">卖一半</button>`:''}</div>
+  <div class="dim" style="font-size:10.5px;text-align:center;margin-top:10px">手动操作随时可以——它会记住你的每次干预，学你的口味。</div>`);
+}
+function watchToggle(sym){
+  if(S.watch.includes(sym))S.watch=S.watch.filter(s=>s!==sym);
+  else S.watch.push(sym);
+  save();toast(S.watch.includes(sym)?'★ 已加自选 · 它会顺带盯着':'已移出自选');stockSheet(sym);
+}
+function manualBuy(sym){
+  if(S.cash<1000){toast('可用现金不足 $1,000');return;}
+  buy(sym,1000,S.pos[sym]?S.pos[sym].agent:null);
+  S.autoLog.unshift({ico:'✋',t:`你手动买入了 $1,000 的 ${NM(sym)}`,s:'已记入记忆：你自己想拿一部分主动权——它学到了',ts:'刚刚'});
+  save();closeSheet();toast('✓ 已买入 · 记入你的手动仓');render();
+}
+function agStance(sym,a){const t=a.trades.find(t=>t[2]===sym);
+  return t?`${t[1]==='买'?'近期刚买过':'近期减过仓'}——${t[3]}`:'核心持仓，按模型权重持有，偏离 >2% 会拟单再平衡。';}
+function manualSell(sym){const p=S.pos[sym];if(!p)return;
+  sell(sym,p.qty*PX(sym)/2);
+  S.autoLog.unshift({ico:'✋',t:`你手动卖出了一半 ${NM(sym)}`,s:'已记入记忆：你对它信心不足，后续拟单会降低该票权重',ts:'刚刚'});
+  save();closeSheet();toast('已卖出 · 它会记住这次操作');render();
+}
+/* ================= 我的 ================= */
+V.me=()=>{
+  const authName=['','只建议 · 你签字','限额内自动','规矩内全自动'][S.auth];
+  return `<div class="page">
+  <div class="row" style="padding:14px 2px 6px"><div class="avatar lg" style="background:linear-gradient(135deg,#1c2a3d,#101722)">🧑‍💻</div>
+    <div class="grow"><h1 style="font-size:19px">Zane</h1>
+      <div class="dim" style="font-size:12px;margin-top:2px">${S.mode==='paper'?'模拟盘试用中 · 第 '+S.streak+' 天':'实盘运行中'} ${S.pro?'· <span class="gold">PRO</span>':''}</div></div>
+    ${S.mode==='paper'?`<button class="btn sm" onclick="brokerSheet()">转实盘</button>`:`<span class="tag gold">实盘</span>`}</div>
+  <div class="sec-title">钱和权限</div>
+  <div class="me-group">
+    <div class="me-item" onclick="authSheet()"><div class="mi-ico">🔑</div><div class="grow">授权管理<div class="dim" style="font-size:11px;font-weight:400;margin-top:1px">当前：${authName}</div></div><span class="arr">›</span></div>
+    <div class="me-item" onclick="billSheet()"><div class="mi-ico">🧾</div><div class="grow">价值账单<div class="dim" style="font-size:11px;font-weight:400;margin-top:1px">你的首份账单月底生成 · 先看样例（${BILL.total} 件事）</div></div><span class="arr">›</span></div>
+    <div class="me-item" onclick="alertSheet()"><div class="mi-ico">⚡</div><div class="grow">预警规则</div><span class="arr">›</span></div>
+    <div class="me-item" onclick="proSheet()"><div class="mi-ico">👑</div><div class="grow">Freeride Pro<div class="dim" style="font-size:11px;font-weight:400;margin-top:1px">${S.pro?'已开通 · 感谢支持':'¥38/月 · 无限对话 + 自动执行'}</div></div><span class="arr">›</span></div>
+  </div>
+  <div class="sec-title">它和你</div>
+  <div class="me-group">
+    <div class="me-item" onclick="memSheet()"><div class="mi-ico">🧠</div><div class="grow">它记住的你</div><span class="arr">›</span></div>
+    <div class="me-item" onclick="trackSheet()"><div class="mi-ico">📜</div><div class="grow">战绩与结算<div class="dim" style="font-size:11px;font-weight:400;margin-top:1px">签过 ${S.hist.filter(h=>h.st==='done').length} 张 · 自动 ${S.hist.filter(h=>h.st==='auto').length} 张 · 拒过 ${S.hist.filter(h=>h.st==='rej').length} 张</div></div><span class="arr">›</span></div>
+    <div class="me-item" onclick="try{navigator.clipboard.writeText('https://freeride.app/i/ZANE26')}catch(e){};toast('邀请链接已复制 · 好友注册双方各得 14 天 Pro')"><div class="mi-ico">🎁</div><div class="grow">邀请好友<div class="dim" style="font-size:11px;font-weight:400;margin-top:1px">各得 14 天 Pro</div></div><span class="arr">›</span></div>
+  </div>
+  <div class="sec-title">演示控制台 <span class="dim" style="font-weight:500">· 内部用</span></div>
+  <div class="me-group">
+    <div class="me-item" onclick="fireAlertNow(true)"><div class="mi-ico">🧪</div><div class="grow">触发一次异动预警</div><span class="arr">›</span></div>
+    <div class="me-item" onclick="demoSettle()"><div class="mi-ico">⏩</div><div class="grow">快进 7 天 · 看拟单结算<div class="dim" style="font-size:11px;font-weight:400;margin-top:1px">签的拒的都对账，含「你拒了但它对了」</div></div><span class="arr">›</span></div>
+    <div class="me-item" onclick="window._forceNight=true;toast('🌙 深夜模式已模拟 · 去签任意一张拟单试试');"><div class="mi-ico">🌙</div><div class="grow">模拟深夜冲动拦截</div><span class="arr">›</span></div>
+    <div class="me-item" onclick="reset()"><div class="mi-ico">♻️</div><div class="grow">重置演示（回到开头）</div><span class="arr">›</span></div>
+  </div>
+  <div class="bl" style="font-size:12px;font-weight:600;text-align:center;padding:2px;cursor:pointer" onclick="whySheet()">它和 Cortex / eToro 有什么不同？›</div>
+  <div class="dim" style="font-size:10.5px;text-align:center;padding:8px 20px;line-height:1.7">Freeride v4 内部原型 · 全部为演示假数据 · 非投资建议</div>
+  </div>`;
+};
+/* ---- 我的：各 Sheet ---- */
+function authSheet(){openSheet(`<h2>授权管理</h2>
+  <div class="dim" style="font-size:12.5px;margin:6px 0 14px">放权是逐级的，收回是即刻的。</div>
+  ${[[1,'✍️ 只建议 · 你签字','每一笔都拟单给你，看过依据再点头。信任从这里开始。',''],
+     [2,'⚙️ 限额内自动','单笔 ≤$2,000 且在纪律内的单自动执行（事后留痕），大单仍找你签字。',''],
+     [3,'🚀 规矩内全自动','纪律内全部自动执行，你只看日报和账单。适合真的忙的人。','PRO']]
+   .map(([v,t,s,pro])=>`<div class="auth-opt ${S.auth===v?'on':''}" onclick="setAuth(${v})">
+    <div class="row between"><b style="font-size:14.5px">${t}</b>${pro?`<span class="tag gold">${pro}</span>`:''}${S.auth===v?'<span style="color:var(--ac)">✓</span>':''}</div>
+    <div class="dim" style="font-size:12px;margin-top:4px;line-height:1.6">${s}</div></div>`).join('')}
+  <div class="dim" style="font-size:11px;margin-top:10px">任何等级下：-20% 止损线（冻结新开仓并预警你）和交易员自身纪律始终生效。</div>`);}
+function setAuth(v){
+  if(v===3&&!S.pro){proSheet('全自动需要 Pro','放权到全自动之前，先开通 Pro。');return;}
+  S.auth=v;save();
+  S.autoLog.unshift({ico:'🔑',t:'授权已调整为「'+['','只建议','限额内自动','规矩内全自动'][v]+'」',s:'即刻生效 · 可随时收回',ts:'刚刚'});
+  closeSheet();toast('✓ 授权已更新');render();
+}
+function billSheet(){openSheet(`<h2>价值账单 <span class="dim" style="font-size:12px;font-weight:400">· 2026 年 6 月</span> <span class="tag bl">老用户样例</span></h2>
+  <div class="dim" style="font-size:11.5px;margin-top:6px">你刚上车，第一份账单月底生成——先看一位老用户的 6 月账单长什么样。</div>
+  <div class="card glow" style="margin-top:12px;text-align:center;padding:20px">
+    <div style="font-size:13px;color:var(--tx2)">上个月，TA 的 AI 交易员做了</div>
+    <div class="num" style="font-size:40px;font-weight:800;color:var(--ac);margin:6px 0">${BILL.total} 件事</div>
+    <div style="font-size:12.5px;color:var(--tx2)">其中直接省下 <b class="up num">$${BILL.save}</b>（滑点+手续费优化）</div></div>
+  <div class="card">${BILL.items.map(([i,t,s,v])=>`<div class="li" style="cursor:default"><span style="font-size:17px">${i}</span>
+    <div class="grow"><div class="t" style="font-size:13.5px">${t}</div><div class="s">${s}</div></div>
+    <b class="num" style="color:var(--ac);font-size:13px">${v}</b></div>`).join('')}</div>
+  <div class="dim" style="font-size:12px;text-align:center;margin-top:8px">这就是 ¥38/月 买到的东西。${S.pro?'':'（你现在用的是免费试用）'}</div>`);}
+function alertSheet(){openSheet(`<h2>预警规则</h2>
+  <div class="dim" style="font-size:12.5px;margin:6px 0 14px">触发时推送 + 附一张拟好的单（比普通行情推送多做一步）。</div>
+  <div class="card">${[['持仓单日波动 >5%','开'],['持仓突发新闻（财报/评级/监管）','开'],['组合回撤触及 -10%','开'],['你关注的板块拥挤度进入前 10%','开'],['深夜冲动交易拦截（23:00-6:00 下单需二次确认）','开']].map(([t,v])=>
+    `<div class="li" style="cursor:default"><div class="grow"><div class="t" style="font-size:13.5px">${t}</div></div><span class="tag ac">${v}</span></div>`).join('')}</div>
+  <div class="dim" style="font-size:11px;margin-top:6px">演示版规则固定 · 正式版可逐条开关和改阈值</div>`);}
+function proSheet(title,sub){openSheet(`<h2>${title||'Freeride Pro'}</h2>
+  <div class="dim" style="font-size:12.5px;margin:6px 0 14px">${sub||'免费版够用，Pro 是给想放权的人。'}</div>
+  <div class="card">${[['💬','无限对话','免费版每天 20 句'],['⚙️','自动执行授权','限额内自动 / 规矩内全自动'],['👥','交易员组队升级','免费 2 位，Pro 最多 5 位 + 对冲报告'],['⚡','预警提速','异动推送优先通道'],['🧾','逐月价值账单','它干的每件事都算给你看']].map(([i,t,s])=>
+    `<div class="li" style="cursor:default"><span style="font-size:17px">${i}</span><div class="grow"><div class="t" style="font-size:13.5px">${t}</div><div class="s">${s}</div></div></div>`).join('')}</div>
+  ${S.pro?'<div class="tag gold" style="display:block;text-align:center;padding:12px;border-radius:14px">✓ 已开通 · 每月 ¥38</div>'
+    :`<button class="btn" style="background:linear-gradient(135deg,var(--gold),#d99a3d);color:#241503" onclick="S.pro=true;S.quota=9999;save();closeSheet();toast('👑 Pro 已开通（演示）');render()">开通 Pro · ¥38/月</button>
+    <div class="dim" style="font-size:11px;text-align:center;margin-top:10px">演示环境不产生真实扣费 · 首月 7 天无理由退</div>`}
+  <div class="dim" style="font-size:11px;text-align:center;margin-top:12px;line-height:1.7">模拟盘全程免费。转实盘后：跟单管理费 0.8%/年（按在管资金），Pro 订阅可抵扣——我们只在你真的把钱交给它管时才赚钱。</div>`);}
+function memSheet(){
+  const rej=S.hist.filter(h=>h.st==='rej');
+  const manual=S.autoLog.filter(l=>l.ico==='✋');
+  openSheet(`<h2>它记住的你</h2>
+  <div class="dim" style="font-size:12.5px;margin:6px 0 14px">这些记忆直接影响它给你拟什么单。</div>
+  <div class="card">
+    <div class="li" style="cursor:default"><span>🎚️</span><div class="grow"><div class="t" style="font-size:13.5px">风格：${RISKNAME[S.risk]||'未设置'}</div><div class="s">来自你的初始选择，可随时找我改</div></div></div>
+    <div class="li" style="cursor:default"><span>⏰</span><div class="grow"><div class="t" style="font-size:13.5px">你习惯早上处理决定</div><div class="s">拟单尽量赶在 8:00 日报前备好</div></div></div>
+    ${rej.length?`<div class="li" style="cursor:default"><span>🙅</span><div class="grow"><div class="t" style="font-size:13.5px">你拒过 ${rej.length} 张单（${rej.map(r=>NM(r.sym)).join('、')}）</div><div class="s">已下调同类标的的拟单频率与仓位</div></div></div>`:''}
+    ${manual.length?`<div class="li" style="cursor:default"><span>✋</span><div class="grow"><div class="t" style="font-size:13.5px">你手动干预过 ${manual.length} 次</div><div class="s">说明有些票你想自己拿主意——它学到了</div></div></div>`:''}
+    <div class="li" style="cursor:default"><span>🛡️</span><div class="grow"><div class="t" style="font-size:13.5px">深夜下单拦截：开</div><div class="s">23:00 后的冲动单会被要求「睡一觉再说」</div></div></div></div>
+  <div class="dim" style="font-size:11px;margin-top:6px">记忆属于你 · 可逐条删除（正式版）· 解约时可导出</div>`);}
+/* ---- 结算引擎：签的、拒的都对账（反事实结算）---- */
+function settleOutcome(o){ // 确定性伪结算：7 日走势只由标的决定 → 同一只票同一窗口必同向，不同交易员不会一涨一跌
+  const h=o.sym.split('').reduce((t,c)=>(t*31+c.charCodeAt(0))>>>0,7)%1000/1000;
+  const move=-3.5+h*9; // 该标的 7 日走势 -3.5%..+5.5%
+  const pct=+((o.side==='买入'?move:-move)).toFixed(1);
+  return {win:pct>0,pct};
+}
+function demoSettle(){
+  // 首次结算时补 4 张"上周"的历史样例单（含 1 张它错的 + 1 张你拒了但它对的），让校准率有样本可看
+  if(!S.hist.some(h=>h.ts==='上周')){const aid=copiedIds()[0]||'ax';
+    [['done','VRT','买入',3000,71,'上周：数据中心电力订单能见度单',{win:true,pct:3.1}],
+     ['done','TSLA','卖出',2600,78,'上周：交付数据公布前先减一档',{win:true,pct:2.2}],
+     ['done','AMD','买入',2400,58,'上周：MI400 送样传闻单——这张它错了',{win:false,pct:-2.6}],
+     ['rej','COIN','买入',2800,66,'上周：法案表决窗口单（你拒了）',{win:true,pct:4.1}]]
+    .forEach(([st,sym,side,amt,conf,head,out])=>S.hist.push({id:'s'+(++S.seq),st,sym,side,amt,conf,head,out,agent:aid,ts:'上周',why:{data:'',logic:'',risk:''}}));}
+  let n=0;
+  S.hist.forEach(o=>{if(!o.out){o.out=settleOutcome(o);n++;}});
+  S.autoLog.unshift({ico:'🧮',t:`拟单到期结算完成`,s:'签的、拒的都对了账 · 详见「战绩与结算」',ts:'刚刚'});
+  save();render();trackSheet();
+}
+function outcomeLine(o){
+  if(!o.out)return '<div style="font-size:12px;margin-top:7px;color:var(--bl)">⏳ 结算中 · 7 个交易日后自动对账（它报了 '+o.conf+'% 把握）</div>';
+  const g=o.out,val=money(Math.abs(o.amt*g.pct/100));
+  if(o.st==='done'||o.st==='auto')return g.win
+    ?`<div style="font-size:12px;margin-top:7px" class="up">✓ 它说对了：${pctS(g.pct)}（约 +${val}，虚拟对账口径）· 它报 ${o.conf}% 把握</div>`
+    :`<div style="font-size:12px;margin-top:7px" class="dn">✗ 这单它错了 ${pctS(g.pct)}（约 -${val}）· 已按预设纪律处理，记入它的胜率</div>`;
+  return g.win
+    ?`<div style="font-size:12px;margin-top:7px" class="gold">😬 你拒了，但它对了：错过约 +${val}（${pctS(g.pct)}）</div>`
+    :`<div style="font-size:12px;margin-top:7px" class="up">👍 你拒对了：躲过约 -${val}（${pctS(g.pct)}）</div>`;
+}
+function trackSheet(){
+  const settled=S.hist.filter(o=>o.out);
+  const avgConf=settled.length?Math.round(settled.reduce((t,o)=>t+o.conf,0)/settled.length):0;
+  const hitRate=settled.length?Math.round(settled.filter(o=>o.out.win).length/settled.length*100):0;
+  const TAGS={done:['ac','✓ 已执行'],auto:['ac','⚙️ 自动执行'],rej:['gray','✗ 你拒了']};
+  openSheet(`<h2>战绩与结算</h2>
+  <div class="dim" style="font-size:12.5px;margin:6px 0 14px">签过的、拒过的，都会回头对账——包括「你拒了但它对了」。</div>
+  ${settled.length>=3?`<div class="card glow"><div class="kpis">
+    <div><div class="v num">${settled.length}</div><div class="k">已结算</div></div>
+    <div><div class="v num">${avgConf}%</div><div class="k">它报的平均把握</div></div>
+    <div><div class="v num ${Math.abs(hitRate-avgConf)<=18?'up':'gold'}">${hitRate}%</div><div class="k">实际兑现率</div></div></div>
+    <div class="dim" style="font-size:11px;margin-top:9px;text-align:center">两个数字越接近，说明它越诚实——这叫校准率，比收益更硬。</div></div>`
+   :settled.length?`<div class="card"><div class="dim" style="font-size:12px;text-align:center">已结算 ${settled.length} 张 · 满 3 张后开始计算校准率（样本太少不下结论）</div></div>`:''}
+  ${S.hist.length?S.hist.map(o=>{const a=AG(o.agent);const tg=TAGS[o.st]||TAGS.rej;
+    return `<div class="card"><div class="row">
+      <span class="tag ${tg[0]}">${tg[1]}</span>
+      <div class="grow" style="font-size:13px"><b>${o.side} ${NM(o.sym)}</b> · <span class="num">${money(o.amt)}</span></div>
+      <span class="dim" style="font-size:11px">${o.ts==='上周'?'上周 · ':''}${a.emoji} ${a.name}</span></div>
+      <div class="dim" style="font-size:12px;margin-top:7px">${o.head}</div>
+      ${outcomeLine(o)}</div>`;}).join('')
+   :'<div class="card dim" style="text-align:center;padding:22px;font-size:13px">还没有记录 · 处理第一张拟单后这里开始积累</div>'}
+  <div class="dim" style="font-size:11px;margin-top:6px">反事实结算是双向的虚拟对账（不改变账户余额）：它对你错、你对它错，都白纸黑字。</div>`);}
+/* ---- 三方定位对比（一图讲清差异化）---- */
+function whySheet(){openSheet(`<h2>为什么不是 Cortex 或 eToro？</h2>
+  <div class="dim" style="font-size:12.5px;margin:6px 0 14px">三个问题看清区别：谁决策、有没有依据、错了找谁。</div>
+  ${[['Robinhood Cortex','📰 只告诉你发生了什么','决策还是你自己拍脑袋 · 说错了没有任何记录','gray'],
+     ['eToro 跟单','🪞 替你无脑镜像一个人','他为什么买你不知道 · 他飘了/跑了你才发现','gray'],
+     ['Freeride','✍️ 拟单给你签字','每单三行依据 + 报把握度 · 签的拒的 7 天后都对账，说 60% 就要兑现 60%','ac']]
+   .map(([t,s1,s2,tag])=>`<div class="card" ${tag==='ac'?'style="border-color:rgba(56,217,190,.35)"':''}>
+    <div class="row between"><b style="font-size:14.5px">${t}</b>${tag==='ac'?'<span class="tag ac">这个产品</span>':''}</div>
+    <div style="font-size:13px;margin-top:6px">${s1}</div>
+    <div class="dim" style="font-size:12px;margin-top:4px">${s2}</div></div>`).join('')}
+  <div class="dim" style="font-size:11px;text-align:center;margin-top:8px">一句话：别人给你信息或黑箱，它给你「可以问责的决策」。</div>`);}
+function brokerSheet(){openSheet(`<h2>转实盘</h2>
+  <div class="dim" style="font-size:12.5px;margin:6px 0 14px">绑定券商接口，AI 交易员原样迁移到真钱账户。<b style="color:var(--tx)">先看清怎么叫停它，再谈交钱。</b></div>
+  <div class="card" style="border-color:rgba(255,125,146,.3)">
+    <div style="font-size:13px;font-weight:800;margin-bottom:8px">🛑 你的三个刹车（任何时候有效）</div>
+    <div style="font-size:12.5px;color:var(--tx2);line-height:2">
+    ① <b style="color:var(--tx)">一键暂停</b>：立即停止一切自动执行，未签的单全部作废<br>
+    ② <b style="color:var(--tx)">收回授权</b>：随时降回「只建议」，即刻生效<br>
+    ③ <b style="color:var(--tx)">止损线</b>：回撤 -20% 冻结新开仓并预警你</div></div>
+  <div class="row" style="gap:8px">${['富途','老虎','IBKR'].map((b,i)=>`<div class="chip ${i===0?'on':''}" style="flex:1;justify-content:center;padding:13px">${b}</div>`).join('')}</div>
+  <div class="card" style="margin-top:14px"><div style="font-size:12.5px;color:var(--tx2);line-height:1.9">
+    ① 券商 OAuth 授权（密钥不出本机）<br>② <b style="color:var(--tx)">强制只读期 3 天</b>：它只看不动，你核对它的每个判断<br>③ 风险测评 + 责任边界确认（亏损自担，AI 不承诺收益）<br>④ 开通交易权限，额度从小到大，战绩与记忆完整迁移</div></div>
+  <button class="btn" onclick="S.mode='live';save();closeSheet();toast('✓ 已进入只读期（演示：直接切实盘）');render()">开始绑定 · 先只读 3 天</button>
+  <div class="dim" style="font-size:11px;text-align:center;margin-top:10px">演示环境 · 不连接真实券商 · 不产生真实交易</div>`);}
+/* ================= 异动预警（妙想式：预警 = 推送 + 拟好的单）================= */
+const ALERTS={
+ ax:{sym:'TSM',push:['⚡','台积电 6 月营收 +31% 超预期','「算力引擎」已拟好财报前卡位单，等你签字'],side:'买入',pct:3.5,conf:64,
+   head:'台积电营收超预期，财报前 9 天的卡位窗口',
+   data:'6 月营收同比 +31%（预期 +24%），CoWoS 提价 8-12% 尚未进入卖方一致预期。',logic:'财报（7/16）前的预期差窗口，历史同型态 9 天平均 +3.8%。',risk:'若财报电话会下修毛利率指引则回吐，仓位已压在 3.5%。'},
+ dv:{sym:'MO',push:['⚡','奥驰亚获大摩上调至增持','「红利堡垒」拟加仓 · 股息率仍有 7.2%'],side:'买入',pct:2.8,conf:69,
+   head:'大摩转多奥驰亚，高股息+机构背书的加仓点',
+   data:'大摩目标价上调 14%，当前股息率 7.2%，连续 54 年提高分红。',logic:'防守型组合里，机构评级拐点是少数值得加仓的信号。',risk:'烟草行业的监管风险永远在——仓位上限写死在纪律里。'},
+ mc:{sym:'GLD',push:['⚡','核心 CPI 前瞻：粘性超预期','「宏观舵手」拟提前再平衡'],side:'买入',pct:3.0,conf:61,
+   head:'CPI 前瞻显示通胀粘性，模型建议黄金提前加到位',
+   data:'克利夫兰联储 Nowcast 显示核心 CPI 环比 0.32%，高于市场定价。',logic:'滞胀象限概率上升，按模型黄金应提前于月末再平衡加到 21%。',risk:'若周三 CPI 低于预期，这次提前动作会小亏——偏离在带宽内。'},
+ gr:{sym:'COIN',push:['⚡','Coinbase 波动率飙到年内新高','「网格快手」的格子变密了，拟单已备好'],side:'买入',pct:2.2,conf:76,
+   head:'COIN 波动率进入网格最赚钱的区间',
+   data:'COIN 30 日波动率 92%，进入历史前 5% 分位——网格策略的黄金环境。',logic:'波动越大格子成交越密。纯规则单：$352 买入格触发。',risk:'单边突破 $390 则停格——网格的世界里没有"信仰"。'},
+ ev:{sym:'META',push:['⚡','Meta 反垄断案传出和解信号','「事件猎手」已建好事件单'],side:'买入',pct:4.0,conf:59,
+   head:'反垄断和解传闻，事件驱动标准局',
+   data:'彭博援引知情人士：FTC 与 Meta 接近达成和解框架，罚金低于市场恐惧值。',logic:'「坏消息落地=好消息」原型。和解官宣即离场，不恋战。',risk:'若和解告吹回到诉讼，预计 -4%——仓位 4% 顶格于事件单纪律。'},
+ bt:{sym:'BTC',push:['⚡','BTC 放量站上 $118k','「链上信号」趋势加仓信号触发'],side:'买入',pct:4.5,conf:62,
+   head:'比特币突破前高，趋势模型二段加仓点',
+   data:'放量突破 5 月高点 $118k，ETF 周净流入 $28 亿，交易所余额 6 年新低。',logic:'趋势跟踪的标准二段加仓：突破+资金流+筹码三确认。',risk:'假突破概率约 1/3，跌回 $112k 无条件砍——写在纪律第 2 条。'},
+ cn:{sym:'BABA',push:['⚡','阿里通义月活破 2 亿','「中概守望」拟加仓 · 但它先提醒你它最近状态一般'],side:'买入',pct:3.0,conf:57,
+   head:'阿里 AI 叙事被低估，但请先看我的近期战绩再签',
+   data:'通义 App 月活破 2 亿，云业务重回 20% 增速，AI 收入却几乎没进估值。',logic:'中概修复三要素（基本面拐点/回购/催化）首次凑齐。',risk:'我最近 3 个月 -5.8%。这张单把握度只报 57%，你完全可以拒。'},
+ ct:{sym:'BIDU',push:['⚡','恐慌读数跌到 15，极端区间','「逆向温度计」开始分批捡货'],side:'买入',pct:2.5,conf:63,
+   head:'中概 AI 无人问津，恐慌读数进入历史极端 5%',
+   data:'百度 PE 8.9 倍处于 10 年 3% 分位，恐慌贪婪读数 15。',logic:'逆向纪律：读数 <20 分批买，第 1/4 笔。买在无人问津处。',risk:'逆向单平均扛 2-3 周浮亏，读数破 10 会再买而不是止损。'},
+};
+function fireAlertNow(force){
+  const aid=copiedIds()[0];
+  if(!aid){if(force)toast('先跟单一位交易员再试');return;}
+  if(S.pushFired&&!force)return; // 定时器路径幂等；演示控制台可强制再来一次
+  const al=ALERTS[aid]||ALERTS.ax;
+  S.pushFired=true;save();
+  const sub=S.auth===3?al.push[2].replace('等你签字','已按你的授权自动执行'):al.push[2];
+  push(al.push[0],al.push[1],sub,`function(){alertLand('${aid}')}`);
+}
+function alertLand(aid){
+  const al=ALERTS[aid]||ALERTS.ax;
+  if(!S.pend.some(p=>p.sym===al.sym&&p.agent===aid)&&!S.hist.some(p=>p.sym===al.sym&&p.agent===aid&&p.ts!=='上周')){
+    const amt=Math.min(Math.round(totalVal()*al.pct/100),Math.floor(S.cash*0.9));
+    mkPend({agent:aid,side:al.side,sym:al.sym,amt,pct:al.pct,conf:al.conf,head:al.head,
+      why:{data:al.data,logic:al.logic,risk:al.risk},ts:'刚刚 ⚡'});
+    S.autoLog.unshift({ico:'⚡',t:'异动预警：'+al.push[1],s:'触发即拟单 · 你打开行情 App 之前它已备好',ts:'刚刚'});
+    save();
+  }
+  S.tab='today';S.dayClosed=false;save();render();
+}
+/* ================= 启动 ================= */
+window.onerror=(m)=>{console.error(m)};
+render();
+// 进入 App 约 40 秒后自动来一次异动预警（演示节奏），也可在「我的」手动触发
+setInterval(()=>{
+  if(S.phase==='app'&&!S.pushFired&&copiedIds().length&&S.hist.length){fireAlertNow();}
+},40000);
+/*@@*/
+</script>
+</body>
+</html>
